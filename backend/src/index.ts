@@ -8,15 +8,24 @@ import { initSocketServer } from './realtime/socket';
 export const prisma = new PrismaClient();
 
 prisma.$use(async (params, next) => {
-  try {
-    return await next(params);
-  } catch (err: any) {
-    if (err?.code === 'P1001' || String(err?.message).includes("Can't reach database server")) {
-      logger.warn(`[Prisma] Transient Neon P1001 on ${params.model}.${params.action}, retrying in 2s...`);
-      await new Promise((res) => setTimeout(res, 2000));
+  const retryDelays = [2000, 4000, 6000];
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    try {
       return await next(params);
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      const isTransient =
+        err?.code === 'P1001' ||
+        msg.includes("Can't reach database server") ||
+        msg.includes('Connection terminated unexpectedly');
+      if (isTransient && attempt < retryDelays.length) {
+        const delay = retryDelays[attempt];
+        logger.warn(`[Prisma] Transient Neon P1001 on ${params.model}.${params.action} (attempt ${attempt + 1}/${retryDelays.length}), retrying in ${delay / 1000}s...`);
+        await new Promise((res) => setTimeout(res, delay));
+        continue;
+      }
+      throw err;
     }
-    throw err;
   }
 });
 
