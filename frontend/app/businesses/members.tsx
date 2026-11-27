@@ -7,6 +7,10 @@ import { useAuthStore } from '../../src/store/authStore';
 import { businessMemberService } from '../../src/services/businessMembers.service';
 import { BusinessMember, Invitation } from '../../src/database/models';
 import { CustomAlert } from '../../src/providers/AlertProvider';
+import { apiClient } from '../../src/api/client';
+import { database } from '../../src/database';
+import { users, businessMembers } from '../../src/database/schema';
+import { eq, inArray } from 'drizzle-orm';
 
 
 export default function BusinessMembersScreen() {
@@ -17,8 +21,10 @@ export default function BusinessMembersScreen() {
   const { user } = useAuthStore();
   const targetBusinessId = id || activeBusinessId;
 
-  const [members, setMembers] = useState<BusinessMember[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [editMember, setEditMember] = useState<any | null>(null);
+  const [editRole, setEditRole] = useState('STAFF');
 
   // Dialog state
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -28,10 +34,46 @@ export default function BusinessMembersScreen() {
 
   const loadData = useCallback(async () => {
     if (!targetBusinessId) return;
-    const m = await businessMemberService.getMembers(targetBusinessId);
-    const i = await businessMemberService.getInvitations(targetBusinessId);
-    setMembers(m);
-    setInvitations(i);
+    const localMembers = await businessMemberService.getMembers(targetBusinessId);
+    const invs = await businessMemberService.getInvitations(targetBusinessId);
+    setInvitations(invs);
+
+    const dedupeByUser = (list: any[]) => {
+      const rolePriority: Record<string, number> = { OWNER: 4, MANAGER: 3, STAFF: 2, WORKER: 1 };
+      const map = new Map<string, any>();
+      for (const m of list) {
+        const existing = map.get(m.userId);
+        if (!existing || (rolePriority[m.role] || 0) > (rolePriority[existing.role] || 0)) {
+          map.set(m.userId, m);
+        }
+      }
+      return Array.from(map.values());
+    };
+
+    try {
+      const res = await apiClient.get(`/businesses/${targetBusinessId}/members`);
+      const serverMembers = res.data?.data;
+      if (Array.isArray(serverMembers) && serverMembers.length > 0) {
+        setMembers(dedupeByUser(serverMembers));
+        return;
+      }
+    } catch {}
+
+    // Offline fallback: enrich local members from SQLite users table
+    const userIds = Array.from(new Set(localMembers.map((m) => m.userId)));
+    let userMap: Record<string, any> = {};
+    if (userIds.length > 0) {
+      try {
+        const localUsers = await database
+          .select({ id: users.id, name: users.name, email: users.email, phone: users.phone })
+          .from(users)
+          .where(inArray(users.id, userIds));
+        localUsers.forEach((u) => {
+          userMap[u.id] = u;
+        });
+      } catch {}
+    }
+    setMembers(dedupeByUser(localMembers.map((m) => ({ ...m, user: userMap[m.userId] }))));
   }, [targetBusinessId]);
 
   useFocusEffect(
@@ -78,14 +120,40 @@ export default function BusinessMembersScreen() {
     ]);
   };
 
-  const handleRemoveMember = (id: string) => {
+  const handleRemoveMember = (member: any) => {
     CustomAlert.alert('Remove Member', 'Are you sure you want to remove this member?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: async () => {
-        await businessMemberService.removeMember(id);
-        loadData();
+        try {
+          if (targetBusinessId && member.userId) {
+            await apiClient.delete(`/businesses/${targetBusinessId}/members/${member.userId}`).catch(() => {});
+          }
+          await businessMemberService.removeMember(member.id);
+          loadData();
+        } catch (e: any) {
+          CustomAlert.alert('Error', e.message || 'Failed to remove member');
+        }
       }}
     ]);
+  };
+
+  const handleUpdateRole = async () => {
+    if (!targetBusinessId || !editMember) return;
+    setIsSubmitting(true);
+    try {
+      await apiClient.patch(`/businesses/${targetBusinessId}/members/${editMember.userId}`, { role: editRole });
+      await database
+        .update(businessMembers)
+        .set({ role: editRole, updatedAt: Math.floor(Date.now() / 1000) })
+        .where(eq(businessMembers.id, editMember.id))
+        .catch(() => {});
+      setEditMember(null);
+      loadData();
+    } catch (e: any) {
+      CustomAlert.alert('Error', e?.response?.data?.message || e.message || 'Failed to update role');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -103,24 +171,26 @@ export default function BusinessMembersScreen() {
         <Surface style={styles.surface} elevation={1}>
           {members.map((m, i) => {
             const isMe = m.userId === user?.id;
+            const memberUser = isMe ? user : m.user;
+            const cleanEmail = memberUser?.email?.endsWith('@phone.frincy.app')
+              ? memberUser?.phone || memberUser.email.replace('@phone.frincy.app', '')
+              : memberUser?.email;
             const isUUID = m.userId.length === 36 && m.userId.includes('-');
             const fallbackName = isUUID ? 'Team Member' : m.userId;
-            const displayName = isMe 
-              ? (user?.name || user?.email || user?.phone || fallbackName)
-              : ((m as any).user?.name || (m as any).user?.email || (m as any).user?.phone || fallbackName);
+            const displayName = memberUser?.name || memberUser?.phone || cleanEmail || fallbackName;
             
             return (
               <List.Item
                 key={m.id}
                 title={displayName}
-                description={isMe ? `Role: ${m.role} (You)` : `Role: ${m.role}`}
+                description={isMe ? `Role: ${m.role} (You)` : `Role: ${m.role}${cleanEmail && memberUser?.name ? ` · ${cleanEmail}` : ''}`}
                 left={props => <List.Icon {...props} icon="account" />}
                 right={props => (
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    {activeBusinessRole === 'OWNER' && (
+                    {activeBusinessRole === 'OWNER' && !isMe && (
                       <>
-                        <IconButton {...props} icon="pencil" size={20} onPress={() => {}} />
-                        <IconButton {...props} icon="delete" size={20} iconColor={theme.colors.error} onPress={() => handleRemoveMember(m.id)} />
+                        <IconButton {...props} icon="pencil" size={20} onPress={() => { setEditMember(m); setEditRole(m.role); }} />
+                        <IconButton {...props} icon="delete" size={20} iconColor={theme.colors.error} onPress={() => handleRemoveMember(m)} />
                       </>
                     )}
                   </View>
@@ -158,6 +228,28 @@ export default function BusinessMembersScreen() {
       </ScrollView>
 
       <Portal>
+        <Dialog visible={!!editMember} onDismiss={() => setEditMember(null)}>
+          <Dialog.Title>Change Member Role</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium" style={{ marginBottom: 12 }}>
+              {editMember?.user?.name || editMember?.user?.email || 'Team Member'}
+            </Text>
+            <SegmentedButtons
+              value={editRole}
+              onValueChange={setEditRole}
+              buttons={[
+                { value: 'MANAGER', label: 'Manager' },
+                { value: 'STAFF', label: 'Staff' },
+                { value: 'WORKER', label: 'Worker' },
+              ]}
+            />
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setEditMember(null)}>Cancel</Button>
+            <Button mode="contained" loading={isSubmitting} onPress={handleUpdateRole}>Save</Button>
+          </Dialog.Actions>
+        </Dialog>
+
         <Dialog visible={inviteOpen} onDismiss={() => setInviteOpen(false)}>
           <Dialog.Title>Grant Access</Dialog.Title>
           <Dialog.Content>

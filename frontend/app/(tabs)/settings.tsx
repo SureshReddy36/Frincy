@@ -15,10 +15,13 @@ import { invitationRepository } from '../../src/repository/invitation.repository
 import { businessMemberService } from '../../src/services/businessMembers.service';
 import { Invitation } from '../../src/database/models';
 import { SyncService } from '../../src/sync/sync.service';
+import { useTranslation } from '../../src/i18n/useTranslation';
+import { PrimaryButton } from '../../src/components/PrimaryButton';
 
 export default function SettingsScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const { t, languageLabel } = useTranslation();
   const { isDarkMode, activeTheme, setTheme } = useAppStore();
   const { user, logout } = useAuthStore();
   const { status: syncStatus, lastSyncedAt } = useSyncStore();
@@ -150,14 +153,80 @@ export default function SettingsScreen() {
     return <View style={[styles.container, { backgroundColor: theme.colors.background }]} />;
   }
 
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const allSearchItems = [
+    { title: t('edit_profile'), desc: t('edit_profile_desc'), icon: 'account-edit-outline', route: '/settings/profile' },
+    { title: t('business_settings'), desc: t('business_settings_desc'), icon: 'domain', route: '/businesses/settings' },
+    { title: t('join_shared_folder'), desc: t('join_shared_folder_desc'), icon: 'folder-account-outline', route: '/join' },
+    { title: t('language'), desc: languageLabel, icon: 'translate', route: '/settings/preferences' },
+    { title: t('theme'), desc: activeTheme, icon: 'palette-outline', route: '/settings/preferences' },
+    { title: t('notifications'), desc: t('notifications_desc'), icon: 'bell-outline', route: '/settings/notifications' },
+    { title: t('sync_status'), desc: `${syncStatus} · ${lastSync}`, icon: 'cloud-sync', route: '/settings/sync' },
+    { title: t('reports_center'), desc: t('reports_center_desc'), icon: 'chart-bar', route: '/reports' },
+    { title: t('global_search'), desc: t('global_search_desc'), icon: 'magnify', route: '/search' },
+    { title: t('import_center'), desc: t('import_center_desc'), icon: 'database-import', route: '/settings/import' },
+    { title: t('backup_restore'), desc: t('backup_restore_desc'), icon: 'database-sync', route: '/settings/backup' },
+    { title: t('security_settings'), desc: t('security_settings_desc'), icon: 'shield-lock-outline', route: '/settings/security' },
+    { title: t('active_sessions'), desc: t('active_sessions_desc'), icon: 'devices', route: '/settings/sessions' },
+    { title: t('about_frincy'), desc: 'Version 1.0.0', icon: 'information-outline', route: '/settings/about' },
+    { title: t('privacy_policy'), desc: t('cat_about_title'), icon: 'shield-account-outline', route: '/settings/privacy' },
+    { title: t('terms_of_service'), desc: t('cat_about_title'), icon: 'file-document-outline', route: '/settings/terms' },
+  ];
+
+  const categories = [
+    {
+      key: 'business',
+      title: t('cat_business_title'),
+      description: t('cat_business_desc'),
+      icon: 'domain',
+      route: '/settings/business-team',
+    },
+    {
+      key: 'preferences',
+      title: t('cat_preferences_title'),
+      description: t('cat_preferences_desc'),
+      icon: 'tune',
+      route: '/settings/preferences',
+    },
+    {
+      key: 'data-sync',
+      title: t('cat_data_sync_title'),
+      description: t('cat_data_sync_desc'),
+      icon: 'database-sync-outline',
+      route: '/settings/data-sync',
+    },
+    {
+      key: 'security',
+      title: t('cat_security_title'),
+      description: t('cat_security_desc'),
+      icon: 'shield-lock-outline',
+      route: '/settings/account-security',
+    },
+    {
+      key: 'about',
+      title: t('cat_about_title'),
+      description: t('cat_about_desc'),
+      icon: 'information-outline',
+      route: '/settings/support',
+    },
+  ];
+
+  const filteredSearchItems = trimmedQuery
+    ? allSearchItems.filter(
+        (item) =>
+          item.title.toLowerCase().includes(trimmedQuery) ||
+          item.desc.toLowerCase().includes(trimmedQuery)
+      )
+    : [];
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <Appbar.Header style={{ backgroundColor: theme.colors.surface, elevation: 0 }}>
+      <Appbar.Header style={{ backgroundColor: theme.colors.background, elevation: 0 }}>
         {searchVisible ? (
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
             <RNTextInput
               autoFocus
-              placeholder="Search settings..."
+              placeholder={t('search_settings_placeholder')}
               placeholderTextColor={theme.colors.onSurfaceVariant}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -171,66 +240,60 @@ export default function SettingsScreen() {
           </View>
         ) : (
           <>
-            <Appbar.Content title="Settings" style={{ paddingLeft: 16 }} />
+            <Appbar.Content title={t('settings_title')} style={{ paddingLeft: 16 }} />
             <Appbar.Action icon="magnify" onPress={() => setSearchVisible(true)} />
           </>
         )}
       </Appbar.Header>
 
-      <ScrollView 
+      <ScrollView
         contentContainerStyle={{ paddingBottom: 100 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[theme.colors.primary]} />
         }
       >
-
-        {/* ── Profile List Item ─────────────────────────────────────────────── */}
+        {/* ── Profile Card ─────────────────────────────────────────────────── */}
         {user && (
-          <List.Item
-            title={user.name ?? 'User'}
-            description={user.email?.endsWith('@phone.frincy.app') ? (user.phone || user.email.replace('@phone.frincy.app', '')) : `${user.email} ${user.phone ? `• ${user.phone}` : ''}`}
-            left={() => (
-              <TouchableOpacity onPress={() => (router as any).push('/settings/profile')}>
-                {user.avatarUrl ? (
-                  <Avatar.Image size={48} source={{ uri: user.avatarUrl }} style={{ marginLeft: 16, marginTop: 4 }} />
-                ) : (
-                  <Avatar.Text size={48} label={(user.name ?? 'U').slice(0, 2).toUpperCase()} style={{ backgroundColor: theme.colors.primary, marginLeft: 16, marginTop: 4 }} />
-                )}
-              </TouchableOpacity>
-            )}
-            right={(p) => <IconButton {...p} icon="chevron-right" onPress={() => (router as any).push('/settings/profile')} />}
-            onPress={() => (router as any).push('/settings/profile')}
-            style={{ paddingVertical: 12 }}
-          />
+          <Surface elevation={1} style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+            <List.Item
+              title={user.name ?? 'User'}
+              description={
+                user.email?.endsWith('@phone.frincy.app')
+                  ? user.phone || user.email.replace('@phone.frincy.app', '')
+                  : `${user.email} ${user.phone ? `• ${user.phone}` : ''}`
+              }
+              left={() => (
+                <TouchableOpacity onPress={() => (router as any).push('/settings/profile')}>
+                  {user.avatarUrl ? (
+                    <Avatar.Image size={50} source={{ uri: user.avatarUrl }} style={{ marginLeft: 8 }} />
+                  ) : (
+                    <Avatar.Text
+                      size={50}
+                      label={(user.name ?? 'U').slice(0, 2).toUpperCase()}
+                      style={{ backgroundColor: theme.colors.primary, marginLeft: 8 }}
+                      color="#000000"
+                    />
+                  )}
+                </TouchableOpacity>
+              )}
+              right={(p) => <List.Icon {...p} icon="chevron-right" />}
+              onPress={() => (router as any).push('/settings/profile')}
+            />
+          </Surface>
         )}
 
-
-        {/* ── Current Workspace ─────────────────────────────────────────────── */}
-        {activeBusiness && (
-          <List.Item
-            title={activeBusiness.name}
-            description={`Role: ${activeBusinessRole || 'Unknown'}`}
-            left={() => (
-              <Avatar.Text size={40} label={activeBusiness.name.slice(0, 1)} style={{ marginLeft: 16, backgroundColor: theme.colors.secondaryContainer }} />
-            )}
-            right={(p) => <Button onPress={() => setSwitcherVisible(true)}>Switch</Button>}
-            style={{ paddingVertical: 12 }}
-          />
-        )}
-
-        {/* ── Pending Invitations ─────────────────────────────────────────────── */}
+        {/* ── Pending Invitations ──────────────────────────────────────────── */}
         {pendingInvitations.length > 0 && (
-          <>
-            <Divider />
-            <List.Section>
-              <List.Subheader>Pending Invitations</List.Subheader>
-              {pendingInvitations.map(inv => (
+          <Surface elevation={1} style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+            <List.Section style={{ marginVertical: 0 }}>
+              <List.Subheader>{t('pending_invitations')}</List.Subheader>
+              {pendingInvitations.map((inv) => (
                 <List.Item
                   key={inv.id}
-                  title="Business Invitation"
-                  description={`Role: ${inv.role}`}
-                  left={p => <List.Icon {...p} icon="email-receive" color={theme.colors.primary} />}
-                  right={p => (
+                  title={t('business_invitation')}
+                  description={`${t('role_label')}: ${inv.role}`}
+                  left={(p) => <List.Icon {...p} icon="email-receive" color={theme.colors.primary} />}
+                  right={(p) => (
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <IconButton {...p} icon="check" iconColor={theme.colors.primary} onPress={() => handleAcceptInvite(inv)} />
                       <IconButton {...p} icon="close" iconColor={theme.colors.error} onPress={() => handleDeclineInvite(inv)} />
@@ -239,316 +302,94 @@ export default function SettingsScreen() {
                 />
               ))}
             </List.Section>
-          </>
+          </Surface>
         )}
 
-        <Divider />
-
-        {/* ── Tools & Services ─────────────────────────────────────────────── */}
-        {showItem('Global Search', 'Search everything across your business') && (
-          <List.Section>
-            <List.Subheader>Tools & Services</List.Subheader>
-            {showItem('Global Search', 'Search everything across your business') && (
-              <List.Item
-                title="Global Search"
-                description="Search everything across your business"
-                left={(p) => <List.Icon {...p} icon="magnify" />}
-                onPress={() => (router as any).push('/search')}
-              />
-            )}
-          </List.Section>
-        )}
-
-
-        <Divider />
-
-        {/* ── Business ─────────────────────────────────────────────────── */}
-        {(showItem('Business Settings & Sharing', 'Manage your business, invite team members, and set roles') || showItem('Join Shared Folder', 'Enter an invite code or scan a QR to join a folder')) && (
-          <List.Section>
-            <List.Subheader>Business & Team</List.Subheader>
-            {showItem('Business Settings & Sharing', 'Manage your business, invite team members, and set roles') && (
-              <List.Item
-                title="Business Settings & Sharing"
-                description="Manage your business, invite team members, and set roles"
-                left={(p) => <List.Icon {...p} icon="store-cog" />}
-                onPress={() => (router as any).push('/businesses/settings')}
-              />
-            )}
-            {showItem('Join Shared Folder', 'Enter an invite code or scan a QR to join a folder') && (
-              <List.Item
-                title="Join Shared Folder"
-                description="Enter an invite code or scan a QR to join a folder"
-                left={(p) => <List.Icon {...p} icon="folder-account" />}
-                onPress={() => (router as any).push('/join')}
-              />
-            )}
-          </List.Section>
-        )}
-
-        <Divider />
-
-        {/* ── Preferences ─────────────────────────────────────────────────── */}
-        {(showItem('Theme', 'Select your preferred application theme') || showItem('Language', 'English (US)') || showItem('Notifications', 'Manage push notifications and alerts')) && (
-          <List.Section>
-            <List.Subheader>Preferences</List.Subheader>
-            {showItem('Theme', 'Select your preferred application theme') && (
-              <List.Item
-                title="Theme"
-                description="Select your preferred application theme"
-                left={(p) => <List.Icon {...p} icon="palette" />}
-                onPress={() => setThemeDialogVisible(true)}
-              />
-            )}
-            {showItem('Language', 'English (US)') && (
-              <List.Item
-                title="Language"
-                description="English (US)"
-                left={(p) => <List.Icon {...p} icon="translate" />}
-                onPress={() => {}}
-              />
-            )}
-            {showItem('Notifications', 'Manage push notifications and alerts') && (
-              <List.Item
-                title="Notifications"
-                description="Manage push notifications and alerts"
-                left={(p) => <List.Icon {...p} icon="bell-outline" />}
-                onPress={() => (router as any).push('/settings/notifications')}
-              />
-            )}
-          </List.Section>
-        )}
-
-        <Divider />
-
-        {/* ── Sync & Data ─────────────────────────────────────────────────── */}
-        {(showItem('Import Center', 'Import customers, ledgers, or transactions') || showItem('Sync Status', `${syncStatus} · Last: ${lastSync}`) || showItem('Export Data', 'Export all your business data') || showItem('Backup & Restore', 'Create or restore secure local backups')) && (
-          <List.Section>
-            <List.Subheader>Sync & Data</List.Subheader>
-            {showItem('Import Center', 'Import customers, ledgers, or transactions') && (
-              <List.Item
-                title="Import Center"
-                description="Import customers, ledgers, or transactions"
-                left={(p) => <List.Icon {...p} icon="database-import" />}
-                onPress={() => (router as any).push('/settings/import')}
-              />
-            )}
-            {showItem('Sync Status', `${syncStatus} · Last: ${lastSync}`) && (
-              <List.Item
-                title="Sync Status"
-                description={`${syncStatus} · Last: ${lastSync}`}
-                left={(p) => <List.Icon {...p} icon="cloud-sync" />}
-                onPress={() => (router as any).push('/settings/sync')}
-              />
-            )}
-            {showItem('Force Sync', 'Reset and re-upload all pending data') && (
-              <List.Item
-                title="Force Sync"
-                description="Reset stuck items and re-upload all pending data"
-                left={(p) => <List.Icon {...p} icon="cloud-upload" color={theme.colors.primary} />}
-                right={(p) => refreshing ? <ActivityIndicator {...p} size="small" /> : null}
-                onPress={resetAndSync}
-              />
-            )}
-            {showItem('Export Data', 'Export all your business data') && (
-              <List.Item
-                title="Export Data"
-                description="Export all your business data"
-                left={(p) => <List.Icon {...p} icon="file-export" />}
-                onPress={() => {}}
-              />
-            )}
-            {showItem('Backup & Restore', 'Create or restore secure local backups') && (
-              <List.Item
-                title="Backup & Restore"
-                description="Create or restore secure local backups"
-                left={(p) => <List.Icon {...p} icon="database-sync" />}
-                onPress={() => (router as any).push('/settings/backup')}
-              />
-            )}
-          </List.Section>
-        )}
-
-        <Divider />
-
-        {/* ── Security ───────────────────────────────────────────────────── */}
-        {(showItem('Security Settings', 'Password, recovery code, sessions') || showItem('Active Sessions', 'Manage devices logged into your account')) && (
-          <List.Section>
-            <List.Subheader>Security</List.Subheader>
-            {showItem('Security Settings', 'Password, recovery code, sessions') && (
-              <List.Item
-                title="Security Settings"
-                description="Password, recovery code, sessions"
-                left={(p) => <List.Icon {...p} icon="shield-lock" />}
-                onPress={() => (router as any).push('/settings/security')}
-              />
-            )}
-            {showItem('Active Sessions', 'Manage devices logged into your account') && (
-              <List.Item
-                title="Active Sessions"
-                description="Manage devices logged into your account"
-                left={(p) => <List.Icon {...p} icon="devices" />}
-                onPress={() => (router as any).push('/settings/sessions')}
-              />
-            )}
-          </List.Section>
-        )}
-
-        <Divider />
-
-        {/* ── About & Support ────────────────────────────────────────────── */}
-        {(showItem('Privacy Policy') || showItem('Terms of Service') || showItem('About Frincy', 'Version 1.0.0') || showItem('Check for Updates', 'Download the latest OTA update')) && (
-          <List.Section>
-            <List.Subheader>About & Support</List.Subheader>
-            {showItem('Privacy Policy') && (
-              <List.Item
-                title="Privacy Policy"
-                left={(p) => <List.Icon {...p} icon="shield-account" />}
-                onPress={() => (router as any).push('/settings/privacy')}
-              />
-            )}
-            {showItem('Terms of Service') && (
-              <List.Item
-                title="Terms of Service"
-                left={(p) => <List.Icon {...p} icon="file-document-outline" />}
-                onPress={() => (router as any).push('/settings/terms')}
-              />
-            )}
-            {showItem('About Frincy', 'Version 1.0.0') && (
-              <List.Item
-                title="About Frincy"
-                description="Version 1.0.0"
-                left={(p) => <List.Icon {...p} icon="information-outline" />}
-                onPress={() => (router as any).push('/settings/about')}
-              />
-            )}
-            {showItem('Check for Updates', 'Download the latest OTA update') && (
-              <List.Item
-                title="Check for Updates"
-                description="Download the latest OTA update"
-                left={(p) => <List.Icon {...p} icon="cloud-download" />}
-                onPress={handleCheckUpdate}
-              />
-            )}
-          </List.Section>
-        )}
-
-        <Divider />
-
-        {/* ── Account ────────────────────────────────────────────────────── */}
-        {showItem('Sign Out') && (
-          <List.Section>
-            <List.Subheader>Account</List.Subheader>
-            <List.Item
-              title="Sign Out"
-              left={(p) => <List.Icon {...p} icon="logout" color={theme.colors.error} />}
-              titleStyle={{ color: theme.colors.error }}
-              onPress={logout}
-            />
-          </List.Section>
-        )}
-
-        <View style={{ height: 40 }} />
-      </ScrollView>
-
-      {/* Business Switcher Dialog */}
-      <Portal>
-        {isSwitcherVisible && (
-          <Dialog visible={isSwitcherVisible} onDismiss={() => setSwitcherVisible(false)}>
-            <Dialog.Title>Switch Workspace</Dialog.Title>
-          <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
-            <ScrollView>
-              {businessesList.map(b => (
+        {/* ── Search Results or Settings Folder Categories ─────────────────── */}
+        {trimmedQuery ? (
+          <View style={styles.categoryList}>
+            {filteredSearchItems.map((item) => (
+              <Surface
+                key={`${item.route}-${item.title}`}
+                elevation={1}
+                style={[styles.folderCard, { backgroundColor: theme.colors.surface }]}
+              >
                 <List.Item
-                  key={b.id}
-                  title={b.name}
-                  description={b.currency}
-                  left={() => (
-                    b.logoUrl ? 
-                      <Avatar.Image size={40} source={{ uri: b.logoUrl }} style={{ marginLeft: 16 }} /> :
-                      <Avatar.Text size={40} label={b.name.slice(0,1).toUpperCase()} style={{ marginLeft: 16 }} />
-                  )}
-                  onPress={() => {
-                    setActiveBusiness(b.id);
-                    setSwitcherVisible(false);
-                  }}
-                  style={activeBusinessId === b.id ? { backgroundColor: theme.colors.secondaryContainer } : undefined}
+                  title={item.title}
+                  description={item.desc}
+                  left={(p) => <List.Icon {...p} icon={item.icon} color={theme.colors.primary} />}
+                  right={(p) => <List.Icon {...p} icon="chevron-right" />}
+                  onPress={() => (router as any).push(item.route)}
                 />
-              ))}
-            </ScrollView>
-          </Dialog.ScrollArea>
-          <Dialog.Actions>
-            <Button onPress={() => {
-              setSwitcherVisible(false);
-              (router as any).push('/businesses/settings');
-            }}>
-              Manage
-            </Button>
-            <Button onPress={() => {
-              setSwitcherVisible(false);
-              (router as any).push('/businesses/create');
-            }}>
-              Create New
-            </Button>
-            <Button onPress={() => setSwitcherVisible(false)}>Close</Button>
-          </Dialog.Actions>
-        </Dialog>
+              </Surface>
+            ))}
+          </View>
+        ) : (
+          <View style={styles.categoryList}>
+            {categories.map((cat) => (
+              <TouchableOpacity
+                key={cat.key}
+                activeOpacity={0.75}
+                onPress={() => (router as any).push(cat.route)}
+              >
+                <Surface elevation={1} style={[styles.folderCard, { backgroundColor: theme.colors.surface }]}>
+                  <View style={styles.folderRow}>
+                    <View style={[styles.folderIconBox, { backgroundColor: theme.colors.primaryContainer }]}>
+                      <List.Icon icon={cat.icon} color={theme.colors.onPrimaryContainer} style={{ margin: 0 }} />
+                    </View>
+                    <View style={styles.folderText}>
+                      <Text variant="titleMedium" style={{ fontWeight: '600', color: theme.colors.onSurface }}>
+                        {cat.title}
+                      </Text>
+                      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }}>
+                        {cat.description}
+                      </Text>
+                    </View>
+                    <List.Icon icon="chevron-right" color={theme.colors.onSurfaceVariant} style={{ margin: 0 }} />
+                  </View>
+                </Surface>
+              </TouchableOpacity>
+            ))}
+          </View>
         )}
-        
-        {/* Theme Selection Dialog */}
-        {themeDialogVisible && (
-        <Dialog visible={themeDialogVisible} onDismiss={() => setThemeDialogVisible(false)}>
-          <Dialog.Title>Select Theme</Dialog.Title>
-          <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
-            <ScrollView>
-              <List.Subheader>Light Themes</List.Subheader>
-              <List.Item
-                title="Classic Light"
-                onPress={() => { setTheme('classic-light'); setThemeDialogVisible(false); }}
-                right={p => activeTheme === 'classic-light' ? <List.Icon {...p} icon="check" color={theme.colors.primary} /> : null}
-              />
-              <List.Item
-                title="Soft Slate"
-                onPress={() => { setTheme('soft-slate'); setThemeDialogVisible(false); }}
-                right={p => activeTheme === 'soft-slate' ? <List.Icon {...p} icon="check" color={theme.colors.primary} /> : null}
-              />
-              <List.Item
-                title="Warm Cream"
-                onPress={() => { setTheme('warm-cream'); setThemeDialogVisible(false); }}
-                right={p => activeTheme === 'warm-cream' ? <List.Icon {...p} icon="check" color={theme.colors.primary} /> : null}
-              />
-              <Divider />
-              <List.Subheader>Dark Themes</List.Subheader>
-              <List.Item
-                title="Classic Dark"
-                onPress={() => { setTheme('classic-dark'); setThemeDialogVisible(false); }}
-                right={p => activeTheme === 'classic-dark' ? <List.Icon {...p} icon="check" color={theme.colors.primary} /> : null}
-              />
-              <List.Item
-                title="Midnight Navy"
-                onPress={() => { setTheme('midnight-navy'); setThemeDialogVisible(false); }}
-                right={p => activeTheme === 'midnight-navy' ? <List.Icon {...p} icon="check" color={theme.colors.primary} /> : null}
-              />
-              <List.Item
-                title="Graphite"
-                onPress={() => { setTheme('graphite'); setThemeDialogVisible(false); }}
-                right={p => activeTheme === 'graphite' ? <List.Icon {...p} icon="check" color={theme.colors.primary} /> : null}
-              />
-            </ScrollView>
-          </Dialog.ScrollArea>
-          <Dialog.Actions>
-            <Button onPress={() => setThemeDialogVisible(false)}>Close</Button>
-          </Dialog.Actions>
-        </Dialog>
-        )}
-      </Portal>
+
+        <View style={{ height: 32 }} />
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  profileHeader: { alignItems: 'center', paddingVertical: 32, paddingHorizontal: 16 },
-  statsContainer: { flexDirection: 'row', flexWrap: 'wrap', padding: 16, justifyContent: 'space-between', gap: 12 },
-  statBox: { flexBasis: '46%', padding: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  profileItem: { paddingVertical: 12 },
+  card: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  categoryList: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    gap: 10,
+  },
+  folderCard: {
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  folderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    gap: 14,
+  },
+  folderIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  folderText: {
+    flex: 1,
+  },
 });

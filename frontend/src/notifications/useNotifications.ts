@@ -3,6 +3,7 @@ import { notificationService } from '../services/notification.service';
 import { NotificationScheduler } from './notificationScheduler';
 import { useNotificationStore } from '../store/notificationStore';
 import { Reminder, Notification } from '../database/models';
+import { onDataChanged } from '../sync/socket.client';
 
 export function useNotifications(businessId: string | null, userId: string | null) {
   const [reminders, setReminders] = useState<Reminder[]>([]);
@@ -20,6 +21,12 @@ export function useNotifications(businessId: string | null, userId: string | nul
     try {
       if (smartRemindersEnabled) {
         await notificationService.generateSmartReminders(businessId);
+      }
+
+      if (userId) {
+        try {
+          await notificationService.fetchServerNotifications(userId);
+        } catch {}
       }
 
       const [loadedReminders, loadedNotifs] = await Promise.all([
@@ -57,6 +64,10 @@ export function useNotifications(businessId: string | null, userId: string | nul
 
   useEffect(() => {
     load();
+    const unsubscribe = onDataChanged(() => {
+      load();
+    });
+    return unsubscribe;
   }, [load]);
 
   const markNotificationRead = async (id: string) => {

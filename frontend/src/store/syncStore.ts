@@ -98,12 +98,14 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     }
   },
 
-  reset: () =>
+  reset: () => {
+    SecureStore.deleteItemAsync('frincy_last_synced_at').catch(() => {});
     set({
       status: 'Synced',
       lastSyncedAt: null,
       pendingCount: 0,
       failedCount: 0,
       logs: [],
-    }),
+    });
+  },
 }));

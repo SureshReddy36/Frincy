@@ -76,7 +76,31 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
           )
         );
 
-      const businessIds = memberRecords.map(r => r.businessId);
+      let businessIds = Array.from(new Set(memberRecords.map(r => r.businessId)));
+
+      // If local database has 0 businesses, pull from server before assuming account is empty (e.g. logging into a new device)
+      if (businessIds.length === 0) {
+        try {
+          const { SyncService } = await import('../sync/sync.service');
+          await SyncService.runSync({ forceFullSync: true });
+
+          const refetched = await database
+            .select({ businessId: businessMembers.businessId })
+            .from(businessMembers)
+            .where(
+              and(
+                eq(businessMembers.userId, userId),
+                sql`${businessMembers.deletedAt} IS NULL`
+              )
+            );
+
+          if (refetched.length > 0) {
+            businessIds = Array.from(new Set(refetched.map(r => r.businessId)));
+          }
+        } catch (syncErr) {
+          console.warn('[loadBusinesses] Initial cloud pull failed:', syncErr);
+        }
+      }
 
       if (businessIds.length === 0) {
         set({ businessesList: [], activeBusinessId: null, isLoading: false });

@@ -7,15 +7,37 @@ import { businessRepository } from '../../src/repository/business.repository';
 import { useAuthStore } from '../../src/store/authStore';
 import { CustomAlert } from '../../src/providers/AlertProvider';
 import { SyncService } from '../../src/sync/sync.service';
+import { database } from '../../src/database';
+import { businessMembers } from '../../src/database/schema';
+import { and, eq, sql } from 'drizzle-orm';
+import { useTranslation } from '../../src/i18n/useTranslation';
 
 export default function BusinessSettingsScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const { t } = useTranslation();
   const { businessesList, activeBusinessId, loadBusinesses } = useBusinessStore();
   const { user } = useAuthStore();
   
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [roleByBusinessId, setRoleByBusinessId] = useState<Record<string, string>>({});
   const isSelectionMode = selectedIds.length > 0;
+
+  React.useEffect(() => {
+    if (!user?.id) return;
+    database
+      .select({ businessId: businessMembers.businessId, role: businessMembers.role })
+      .from(businessMembers)
+      .where(and(eq(businessMembers.userId, user.id), sql`${businessMembers.deletedAt} IS NULL`))
+      .then((rows) => {
+        const map: Record<string, string> = {};
+        rows.forEach((r) => {
+          map[r.businessId] = r.role;
+        });
+        setRoleByBusinessId(map);
+      })
+      .catch(() => {});
+  }, [user?.id, businessesList]);
 
   const handleToggleSelect = (id: string) => {
     if (selectedIds.includes(id)) {
@@ -66,7 +88,7 @@ export default function BusinessSettingsScreen() {
         ) : (
           <>
             <Appbar.BackAction onPress={() => router.back()} />
-            <Appbar.Content title="Business Settings" />
+            <Appbar.Content title={t('business_settings')} />
           </>
         )}
       </Appbar.Header>
@@ -78,14 +100,16 @@ export default function BusinessSettingsScreen() {
         
         {businessesList.map((biz) => {
           const isSelected = selectedIds.includes(biz.id);
+          const role = roleByBusinessId[biz.id] || 'STAFF';
+          const isBizOwner = role === 'OWNER';
           return (
             <List.Item
               key={biz.id}
               title={biz.name}
-              description="Tap to manage profile & members"
+              description={isBizOwner ? `Role: OWNER · Tap to manage` : `Role: ${role} · Shared Workspace`}
               left={() => (
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {isSelectionMode && (
+                  {isSelectionMode && isBizOwner && (
                     <Checkbox.Android 
                       status={isSelected ? 'checked' : 'unchecked'} 
                       onPress={() => handleToggleSelect(biz.id)}
@@ -96,14 +120,14 @@ export default function BusinessSettingsScreen() {
                     label={biz.name.slice(0, 2).toUpperCase()} 
                     style={{ 
                       backgroundColor: biz.id === activeBusinessId ? theme.colors.primary : theme.colors.secondaryContainer,
-                      marginLeft: isSelectionMode ? 0 : 16,
+                      marginLeft: isSelectionMode && isBizOwner ? 0 : 16,
                       marginTop: 8
                     }}
                   />
                 </View>
               )}
               right={(props) => (
-                !isSelectionMode ? (
+                !isSelectionMode && isBizOwner ? (
                   <IconButton 
                     {...props} 
                     icon="pencil" 
@@ -113,13 +137,16 @@ export default function BusinessSettingsScreen() {
               )}
               onPress={() => {
                 if (isSelectionMode) {
-                  handleToggleSelect(biz.id);
-                } else {
+                  if (isBizOwner) handleToggleSelect(biz.id);
+                } else if (isBizOwner) {
                   router.push(`/businesses/edit?id=${biz.id}`);
+                } else {
+                  useBusinessStore.getState().setActiveBusiness(biz.id);
+                  router.replace('/(tabs)');
                 }
               }}
               onLongPress={() => {
-                if (!isSelectionMode) {
+                if (!isSelectionMode && isBizOwner) {
                   handleToggleSelect(biz.id);
                 }
               }}
@@ -147,7 +174,7 @@ export default function BusinessSettingsScreen() {
           style={[styles.fab, { backgroundColor: theme.colors.primary }]}
           color={theme.colors.onPrimary}
           onPress={() => router.push('/businesses/create')}
-          label="Create Business"
+          label={t('create_business')}
         />
       )}
     </View>

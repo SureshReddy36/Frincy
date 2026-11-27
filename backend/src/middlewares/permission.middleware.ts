@@ -7,14 +7,18 @@ const roleHierarchy: Record<string, number> = {
   ADMIN: 3,
   MANAGER: 2,
   STAFF: 1,
-  VIEWER: 0,
+  WORKER: 1,
 };
 
 export const requireRole = (requiredRole: string) => {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const userId = req.user?.id; // Extracted from auth middleware
-      const businessId = req.query.businessId as string || req.body.businessId || req.params.businessId;
+      const businessId =
+        (req.query?.businessId as string) ||
+        req.body?.businessId ||
+        req.params?.businessId ||
+        req.params?.id;
 
       if (!userId || !businessId) {
         return res.status(401).json({ success: false, message: 'Unauthorized: Missing User or Business ID' });

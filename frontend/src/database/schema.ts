@@ -253,7 +253,7 @@ export const folderMembers = sqliteTable('folder_members', {
   ...baseColumns,
   userId: text('user_id').notNull(),
   groupId: text('group_id').notNull(), // maps to customer_groups.id
-  role: text('role').notNull(), // MANAGER, WORKER, VIEWER
+  role: text('role').notNull(), // OWNER, MANAGER, STAFF, WORKER
 }, (table) => [
   index('folder_members_user_id_idx').on(table.userId),
   index('folder_members_group_id_idx').on(table.groupId),

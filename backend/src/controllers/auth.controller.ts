@@ -28,6 +28,12 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({ success: true, data: result });
 });
 
+export const refreshSession = asyncHandler(async (req: Request, res: Response) => {
+  const { refreshToken } = req.body;
+  const result = await authService.refreshToken(refreshToken);
+  res.status(200).json({ success: true, data: result });
+});
+
 export const forgotPassword = asyncHandler(async (req: Request, res: Response) => {
   if (req.body.email) req.body.email = formatEmailOrPhone(req.body.email);
   const ip = req.ip;

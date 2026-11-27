@@ -1,22 +1,30 @@
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { Reminder } from '../database/models';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+let Notifications: typeof import('expo-notifications') | null = null;
+
+try {
+  Notifications = require('expo-notifications');
+  Notifications!.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+} catch (e) {
+  console.warn('expo-notifications is not available (Expo Go limitation). Push notifications are disabled. Use a development build for full functionality.');
+}
 
 export class NotificationScheduler {
   /**
    * Request user permission for notifications (required on iOS and Android 13+)
    */
   static async requestPermissions(): Promise<boolean> {
+    if (!Notifications) return false;
+
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== 'granted') {
@@ -40,6 +48,8 @@ export class NotificationScheduler {
    * Schedule a local push notification for a specific reminder
    */
   static async scheduleReminder(reminder: Reminder, quietHoursEnabled = false): Promise<string | null> {
+    if (!Notifications) return null;
+
     const hasPermission = await this.requestPermissions();
     if (!hasPermission) return null;
 
@@ -64,7 +74,11 @@ export class NotificationScheduler {
       content: {
         title: 'Upcoming Reminder',
         body: reminder.title,
-        data: { reminderId: reminder.id, businessId: reminder.businessId },
+        data: { 
+          reminderId: reminder.id, 
+          businessId: reminder.businessId,
+          customerId: reminder.relatedId 
+        },
         sound: true,
       },
       trigger: { 
@@ -77,9 +91,64 @@ export class NotificationScheduler {
   }
 
   /**
+   * Cancel and dismiss any scheduled or delivered notifications for a specific reminder
+   */
+  static async clearNotificationsForReminder(reminderId: string) {
+    if (!Notifications) return;
+    try {
+      if (Notifications.getAllScheduledNotificationsAsync) {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        for (const notif of scheduled) {
+          if (notif.content?.data?.reminderId === reminderId) {
+            await Notifications.cancelScheduledNotificationAsync(notif.identifier);
+          }
+        }
+      }
+      if (Notifications.getPresentedNotificationsAsync) {
+        const presented = await Notifications.getPresentedNotificationsAsync();
+        for (const notif of presented) {
+          if (notif.request?.content?.data?.reminderId === reminderId) {
+            await Notifications.dismissNotificationAsync(notif.request.identifier);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Could not clear notification for reminder', e);
+    }
+  }
+
+  /**
+   * Cancel and dismiss any scheduled or delivered notifications for a customer
+   */
+  static async clearNotificationsForCustomer(customerId: string) {
+    if (!Notifications) return;
+    try {
+      if (Notifications.getAllScheduledNotificationsAsync) {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        for (const notif of scheduled) {
+          if (notif.content?.data?.customerId === customerId) {
+            await Notifications.cancelScheduledNotificationAsync(notif.identifier);
+          }
+        }
+      }
+      if (Notifications.getPresentedNotificationsAsync) {
+        const presented = await Notifications.getPresentedNotificationsAsync();
+        for (const notif of presented) {
+          if (notif.request?.content?.data?.customerId === customerId) {
+            await Notifications.dismissNotificationAsync(notif.request.identifier);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Could not clear notification for customer', e);
+    }
+  }
+
+  /**
    * Cancel a scheduled notification (if reminder is deleted or completed)
    */
   static async cancelScheduledNotification(identifier: string) {
+    if (!Notifications) return;
     await Notifications.cancelScheduledNotificationAsync(identifier);
   }
 
@@ -87,6 +156,7 @@ export class NotificationScheduler {
    * Cancel all notifications (e.g. on logout)
    */
   static async cancelAll() {
+    if (!Notifications) return;
     await Notifications.cancelAllScheduledNotificationsAsync();
   }
 
@@ -94,6 +164,8 @@ export class NotificationScheduler {
    * Send an immediate system notification (e.g., Sync Failed)
    */
   static async notifyNow(title: string, body: string, data = {}) {
+    if (!Notifications) return;
+
     const hasPermission = await this.requestPermissions();
     if (!hasPermission) return;
 

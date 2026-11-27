@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Alert, TouchableOpacity } from 'react-native';
-import { Text, useTheme, Appbar, TextInput, Button, Avatar, Dialog, Portal } from 'react-native-paper';
+import { View, StyleSheet, Alert, TouchableOpacity, FlatList } from 'react-native';
+import { Text, useTheme, Appbar, TextInput, Button, Avatar, Dialog, Portal, Searchbar, List, TouchableRipple } from 'react-native-paper';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { businessRepository } from '../../src/repository/business.repository';
@@ -11,6 +11,7 @@ import { businessMembers } from '../../src/database/schema';
 import { and, eq } from 'drizzle-orm';
 import { useBusinessStore } from '../../src/store/businessStore';
 import { CustomAlert } from '../../src/providers/AlertProvider';
+import { CURRENCIES } from '../../src/utils/currency';
 
 
 export default function BusinessEditScreen() {
@@ -26,7 +27,15 @@ export default function BusinessEditScreen() {
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [logoDialogVisible, setLogoDialogVisible] = useState(false);
-  const [activeBusinessRole, setActiveBusinessRole] = useState('VIEWER');
+  const [activeBusinessRole, setActiveBusinessRole] = useState('STAFF');
+  const [currencyDialogVisible, setCurrencyDialogVisible] = useState(false);
+  const [currencySearch, setCurrencySearch] = useState('');
+
+  const selectedCurrencyInfo = CURRENCIES.find(c => c.code === currency);
+  const filteredCurrencies = CURRENCIES.filter(c => {
+    const q = currencySearch.toLowerCase();
+    return c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.symbol.includes(currencySearch);
+  });
 
   useEffect(() => {
     if (!id) return;
@@ -142,16 +151,22 @@ export default function BusinessEditScreen() {
           onChangeText={setName}
           mode="flat"
           style={[styles.input, { backgroundColor: 'transparent' }]}
-          disabled={!isEditing || activeBusinessRole === 'VIEWER' || activeBusinessRole === 'WORKER'}
+          disabled={!isEditing || activeBusinessRole === 'WORKER' || activeBusinessRole === 'STAFF'}
         />
         
         <TextInput
           label="Currency"
-          value={currency}
-          onChangeText={setCurrency}
+          value={selectedCurrencyInfo ? `${selectedCurrencyInfo.symbol}  ${selectedCurrencyInfo.name} (${selectedCurrencyInfo.code})` : currency}
           mode="flat"
           style={[styles.input, { backgroundColor: 'transparent' }]}
-          disabled={!isEditing || activeBusinessRole === 'VIEWER' || activeBusinessRole === 'WORKER'}
+          editable={false}
+          right={isEditing && activeBusinessRole !== 'WORKER' && activeBusinessRole !== 'STAFF' ? <TextInput.Icon icon="chevron-down" onPress={() => setCurrencyDialogVisible(true)} /> : undefined}
+          onPressIn={() => {
+            if (isEditing && activeBusinessRole !== 'WORKER' && activeBusinessRole !== 'STAFF') {
+              setCurrencyDialogVisible(true);
+            }
+          }}
+          disabled={!isEditing || activeBusinessRole === 'WORKER' || activeBusinessRole === 'STAFF'}
         />
 
         {(activeBusinessRole === 'OWNER' || activeBusinessRole === 'MANAGER') && isEditing && (
@@ -193,6 +208,44 @@ export default function BusinessEditScreen() {
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setLogoDialogVisible(false)}>Cancel</Button>
+          </Dialog.Actions>
+        </Dialog>
+
+        <Dialog visible={currencyDialogVisible} onDismiss={() => { setCurrencyDialogVisible(false); setCurrencySearch(''); }} style={{ maxHeight: '80%' }}>
+          <Dialog.Title>Select Currency</Dialog.Title>
+          <Dialog.Content style={{ paddingHorizontal: 0 }}>
+            <Searchbar
+              placeholder="Search currency..."
+              value={currencySearch}
+              onChangeText={setCurrencySearch}
+              style={{ marginHorizontal: 16, marginBottom: 8, elevation: 0 }}
+            />
+            <FlatList
+              data={filteredCurrencies}
+              keyExtractor={item => item.code}
+              style={{ maxHeight: 350 }}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => (
+                <TouchableRipple
+                  onPress={() => {
+                    setCurrency(item.code);
+                    setCurrencyDialogVisible(false);
+                    setCurrencySearch('');
+                  }}
+                >
+                  <List.Item
+                    title={`${item.symbol}  ${item.name}`}
+                    description={item.code}
+                    left={props => <List.Icon {...props} icon={currency === item.code ? 'check-circle' : 'circle-outline'} color={currency === item.code ? theme.colors.primary : theme.colors.onSurfaceVariant} />}
+                    style={currency === item.code ? { backgroundColor: theme.colors.primaryContainer } : undefined}
+                  />
+                </TouchableRipple>
+              )}
+              ListEmptyComponent={<Text style={{ padding: 24, textAlign: 'center', color: theme.colors.onSurfaceVariant }}>No currencies found</Text>}
+            />
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => { setCurrencyDialogVisible(false); setCurrencySearch(''); }}>Close</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>

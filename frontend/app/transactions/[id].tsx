@@ -13,6 +13,7 @@ import { users } from '../../src/database/schema';
 import { eq } from 'drizzle-orm';
 import { CustomDatePicker } from '../../src/components/CustomDatePicker';
 import { CustomAlert } from '../../src/providers/AlertProvider';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
 const txSchema = z.object({
@@ -24,6 +25,7 @@ export default function EditTransactionScreen() {
   const { id } = useLocalSearchParams();
   const theme = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { activeBusinessRole } = useBusinessStore();
 
   const [transaction, setTransaction] = useState<Transaction | null>(null);
@@ -72,7 +74,7 @@ export default function EditTransactionScreen() {
   const onSubmit = async (data: any) => {
     if (!transaction) return;
     try {
-      await transactionService.update(transaction.id, {
+      await transactionService.updateTransaction(transaction.id, {
         amount: Number(data.amount),
         type,
         date: Math.floor(date.getTime() / 1000), // Convert to UNIX seconds
@@ -92,7 +94,7 @@ export default function EditTransactionScreen() {
         style: 'destructive',
         onPress: async () => {
           if (!transaction) return;
-          await transactionService.delete(transaction.id);
+          await transactionService.deleteTransaction(transaction.id);
           router.back();
         }
       }
@@ -113,12 +115,10 @@ export default function EditTransactionScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <Appbar.Header style={{ backgroundColor: theme.colors.surface }}>
+      <Appbar.Header style={{ backgroundColor: theme.colors.surface }} statusBarHeight={insets.top}>
         <Appbar.BackAction onPress={() => router.back()} />
         <Appbar.Content title="Edit Transaction" subtitle={updaterName ? `Updated by ${updaterName}` : undefined} />
-        {(activeBusinessRole === 'OWNER' || activeBusinessRole === 'MANAGER') && (
-          <Appbar.Action icon="delete" onPress={handleDelete} color={theme.colors.error} />
-        )}
+        <Appbar.Action icon="delete" onPress={handleDelete} color={theme.colors.error} />
       </Appbar.Header>
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
@@ -145,7 +145,7 @@ export default function EditTransactionScreen() {
                 onChangeText={onChange}
                 value={value}
                 error={!!errors.amount}
-                disabled={activeBusinessRole === 'VIEWER'}
+                disabled={false}
                 style={{ fontSize: 24, textAlign: 'center', backgroundColor: 'transparent' }}
               />
               {errors.amount && <HelperText type="error">{String(errors.amount.message)}</HelperText>}
@@ -161,15 +161,6 @@ export default function EditTransactionScreen() {
         >
           {date.toLocaleDateString()}
         </Button>
-        <CustomDatePicker
-          visible={datePickerOpen}
-          onDismiss={() => setDatePickerOpen(false)}
-          date={date}
-          onConfirm={(d: Date) => {
-            setDatePickerOpen(false);
-            setDate(d);
-          }}
-        />
 
         <Controller
           control={control}
@@ -184,24 +175,46 @@ export default function EditTransactionScreen() {
                 onBlur={onBlur}
                 onChangeText={onChange}
                 value={value}
-                disabled={activeBusinessRole === 'VIEWER'}
+                disabled={false}
                 style={{ backgroundColor: 'transparent' }}
               />
             </View>
           )}
         />
 
-        {activeBusinessRole !== 'VIEWER' && (
-          <Button 
-            mode="contained" 
-            onPress={handleSubmit(onSubmit)} 
-            loading={isSubmitting}
-            style={styles.submitBtn}
-          >
-            Update Transaction
-          </Button>
+        {activeBusinessRole && (
+          <>
+            <Button 
+              mode="contained" 
+              onPress={handleSubmit(onSubmit)} 
+              loading={isSubmitting}
+              style={styles.submitBtn}
+            >
+              Update Transaction
+            </Button>
+
+            <Button 
+              mode="outlined" 
+              icon="delete-outline"
+              textColor={theme.colors.error}
+              onPress={handleDelete} 
+              style={[styles.submitBtn, { borderColor: theme.colors.error }]}
+            >
+              Delete Transaction
+            </Button>
+          </>
         )}
       </ScrollView>
+
+      <CustomDatePicker
+        visible={datePickerOpen}
+        onDismiss={() => setDatePickerOpen(false)}
+        date={date}
+        onConfirm={(d: Date) => {
+          setDatePickerOpen(false);
+          setDate(d);
+        }}
+      />
     </View>
   );
 }

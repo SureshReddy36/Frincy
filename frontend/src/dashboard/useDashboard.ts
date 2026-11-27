@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
-import { dashboardService, DateRange, DateFilter, getDateFilter } from '../services/dashboard.service';
+import { dashboardService, DateRange, DateFilter, getDateFilter, subscribeToDashboardUpdate } from '../services/dashboard.service';
+import { onDataChanged } from '../sync/socket.client';
 import { customerService } from '../services/customer.service';
 import type {
   FinancialSummary,
@@ -52,14 +53,17 @@ export function useDashboard(businessId: string | null) {
   const [data, setData] = useState<DashboardData>(emptyData());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [dateRange, setDateRange] = useState<DateRange>('month');
+  const [dateRange, setDateRange] = useState<DateRange>('all');
   const [customFilter, setCustomFilter] = useState<DateFilter | undefined>(undefined);
   const loadingRef = useRef(false);
+  const isFirstLoad = useRef(true);
 
   const load = useCallback(async () => {
     if (!businessId || loadingRef.current) return;
     loadingRef.current = true;
-    setLoading(true);
+    if (isFirstLoad.current) {
+      setLoading(true);
+    }
     setError(null);
 
     try {
@@ -86,6 +90,7 @@ export function useDashboard(businessId: string | null) {
       setError(e?.message ?? 'Failed to load dashboard');
     } finally {
       setLoading(false);
+      isFirstLoad.current = false;
       loadingRef.current = false;
     }
   }, [businessId, dateRange, customFilter]);
@@ -95,6 +100,20 @@ export function useDashboard(businessId: string | null) {
       load();
     }, 0);
     return () => clearTimeout(task);
+  }, [load]);
+
+  // Subscribe to real-time transaction mutations & Socket.IO sync changes anywhere in the app
+  useEffect(() => {
+    const unsubDash = subscribeToDashboardUpdate(() => {
+      load();
+    });
+    const unsubSync = onDataChanged(() => {
+      load();
+    });
+    return () => {
+      unsubDash();
+      unsubSync();
+    };
   }, [load]);
 
   return {

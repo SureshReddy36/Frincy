@@ -6,12 +6,21 @@ import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../src/store/authStore';
 import { apiClient } from '../../src/api/client';
 import * as Device from 'expo-device';
+import { getUniqueDeviceId } from '../../src/utils/device.util';
+import { useTranslation } from '../../src/i18n/useTranslation';
 
 export default function LoginScreen() {
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { setAuth } = useAuthStore();
+  const { t } = useTranslation();
+  const { user, setAuth } = useAuthStore();
+
+  React.useEffect(() => {
+    if (user) {
+      router.replace('/(tabs)');
+    }
+  }, [user]);
   
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,19 +49,31 @@ export default function LoginScreen() {
     if (!email || !password) return;
     setLoading(true);
     try {
+      const deviceId = await getUniqueDeviceId();
       const response = await apiClient.post('/auth/login', {
         email,
         password,
         rememberMe,
         device: {
-          deviceId: Device.osBuildId || Device.modelId || 'unknown_device',
-          deviceName: Device.deviceName || 'Unknown Device',
-          platform: Device.osName || 'unknown'
+          deviceId,
+          deviceName: Device.deviceName || 'Mobile Device',
+          platform: Device.osName || Platform.OS,
         }
       });
       
       const { user, accessToken, refreshToken, hasRecoveryCode } = response.data.data;
       await setAuth(user, accessToken, refreshToken, rememberMe);
+
+      // Immediately pull existing cloud businesses & data for this account
+      try {
+        const { SyncService } = await import('../../src/sync/sync.service');
+        await SyncService.runSync({ forceFullSync: true });
+        const { useBusinessStore } = await import('../../src/store/businessStore');
+        await useBusinessStore.getState().loadBusinesses(user.id);
+      } catch (syncErr) {
+        console.warn('[Login] Initial sync pull failed:', syncErr);
+      }
+
       if (hasRecoveryCode === false) {
         // Old user – prompt them to set up a recovery code before entering the app
         setRecoveryPromptVisible(true);
@@ -60,8 +81,12 @@ export default function LoginScreen() {
         router.replace('/(tabs)');
       }
     } catch (error: any) {
-      const msg = error.response?.data?.message;
-      showError('Login Failed', msg || 'An error occurred during login. Please try again.');
+      const data = error.response?.data;
+      const detail =
+        data?.errors?.[0]?.message ||
+        data?.message ||
+        'An error occurred during login. Please try again.';
+      showError('Login Failed', detail);
     } finally {
       setLoading(false);
     }
@@ -74,10 +99,10 @@ export default function LoginScreen() {
     >
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 20 }]} keyboardShouldPersistTaps="handled">
       <Image source={require('../../assets/icon.png')} style={styles.logo} />
-      <Text variant="headlineLarge" style={styles.title}>Welcome to Frincy</Text>
+      <Text variant="headlineLarge" style={styles.title}>{t('welcome_to_frincy')}</Text>
       
       <TextInput
-        label="Email / Phone"
+        label={t('email_or_phone')}
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
@@ -86,7 +111,7 @@ export default function LoginScreen() {
       />
       
       <TextInput
-        label="Password"
+        label={t('password')}
         value={password}
         onChangeText={setPassword}
         secureTextEntry={!showPassword}
@@ -101,21 +126,21 @@ export default function LoginScreen() {
           status={rememberMe ? 'checked' : 'unchecked'}
           onPress={() => setRememberMe(!rememberMe)}
         />
-        <Text onPress={() => setRememberMe(!rememberMe)}>Remember Me</Text>
+        <Text onPress={() => setRememberMe(!rememberMe)}>{t('remember_me')}</Text>
       </View>
       
       <Button mode="contained" onPress={handleLogin} loading={loading} style={styles.button}>
-        Sign In
+        {t('sign_in')}
       </Button>
 
       <Button mode="text" onPress={() => router.push('/auth/forgot')}>
-        Forgot Password?
+        {t('forgot_password')}
       </Button>
       
       <View style={styles.footer}>
-        <Text>Don't have an account? </Text>
+        <Text>{t('no_account')} </Text>
         <Button mode="text" compact onPress={() => router.push('/auth/register')}>
-          Register
+          {t('register')}
         </Button>
       </View>
       </ScrollView>

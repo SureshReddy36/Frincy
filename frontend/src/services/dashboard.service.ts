@@ -7,6 +7,12 @@ function startOfDay(date = new Date()): Date {
   return d;
 }
 
+function endOfDay(date = new Date()): Date {
+  const d = new Date(date);
+  d.setHours(23, 59, 59, 999);
+  return d;
+}
+
 function startOfWeek(date = new Date()): Date {
   const d = new Date(date);
   const day = d.getDay();
@@ -23,7 +29,7 @@ function startOfYear(date = new Date()): Date {
   return new Date(date.getFullYear(), 0, 1, 0, 0, 0, 0);
 }
 
-export type DateRange = 'today' | 'yesterday' | 'week' | 'month' | 'year' | 'custom';
+export type DateRange = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'year' | 'custom';
 
 export interface DateFilter {
   from: Date;
@@ -33,8 +39,10 @@ export interface DateFilter {
 export function getDateFilter(range: DateRange, custom?: DateFilter): DateFilter {
   const now = new Date();
   switch (range) {
+    case 'all':
+      return { from: new Date(0), to: new Date(2100, 0, 1) };
     case 'today':
-      return { from: startOfDay(), to: now };
+      return { from: startOfDay(), to: endOfDay() };
     case 'yesterday': {
       const start = startOfDay();
       start.setDate(start.getDate() - 1);
@@ -43,13 +51,15 @@ export function getDateFilter(range: DateRange, custom?: DateFilter): DateFilter
       return { from: start, to: end };
     }
     case 'week':
-      return { from: startOfWeek(), to: now };
+      return { from: startOfWeek(), to: endOfDay() };
     case 'month':
-      return { from: startOfMonth(), to: now };
+      return { from: startOfMonth(), to: endOfDay() };
     case 'year':
-      return { from: startOfYear(), to: now };
+      return { from: startOfYear(), to: endOfDay() };
     case 'custom':
-      return custom ?? { from: startOfMonth(), to: now };
+      return custom
+        ? { from: startOfDay(custom.from), to: endOfDay(custom.to) }
+        : { from: new Date(0), to: new Date(2100, 0, 1) };
   }
 }
 
@@ -199,3 +209,24 @@ class DashboardService {
 }
 
 export const dashboardService = new DashboardService();
+
+// ─── Dashboard Change Notification Event Bus ────────────────────────────────
+type DashboardListener = () => void;
+const dashboardListeners = new Set<DashboardListener>();
+
+export const notifyDashboardUpdate = () => {
+  dashboardListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch (e) {
+      console.error('Error notifying dashboard listener', e);
+    }
+  });
+};
+
+export const subscribeToDashboardUpdate = (listener: DashboardListener) => {
+  dashboardListeners.add(listener);
+  return () => {
+    dashboardListeners.delete(listener);
+  };
+};

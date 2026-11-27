@@ -10,6 +10,7 @@ import {
   useNavigationBuilder,
   TabRouter,
 } from 'expo-router/build/react-navigation/native';
+import { useTranslation } from '../../src/i18n/useTranslation';
 
 function CustomTabNavigator({
   initialRouteName,
@@ -88,7 +89,7 @@ function CustomTabNavigator({
           style={[
             styles.tabBar, 
             { 
-              backgroundColor: theme.colors.surface, 
+              backgroundColor: theme.colors.background, 
               paddingBottom: Math.max(insets.bottom, 4), 
               height: 65 + Math.max(insets.bottom, 0),
               borderTopColor: theme.colors.surfaceVariant
@@ -166,33 +167,28 @@ const { Navigator } = createNavigatorFactory(CustomTabNavigator)();
 const CustomTabs = withLayoutContext(Navigator);
 
 export default function TabLayout() {
+  const { t } = useTranslation();
+
   return (
     <CustomTabs>
       <CustomTabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: t('tab_dashboard'),
           tabBarIcon: ({ color }: { color: string }) => <MaterialCommunityIcons name="home" size={24} color={color} />,
         }}
       />
       <CustomTabs.Screen
         name="customers"
         options={{
-          title: 'Customers',
+          title: t('tab_customers'),
           tabBarIcon: ({ color }: { color: string }) => <MaterialCommunityIcons name="account-group" size={24} color={color} />,
-        }}
-      />
-      <CustomTabs.Screen
-        name="reports"
-        options={{
-          title: 'Reports',
-          tabBarIcon: ({ color }: { color: string }) => <MaterialCommunityIcons name="chart-bar" size={24} color={color} />,
         }}
       />
       <CustomTabs.Screen
         name="settings"
         options={{
-          title: 'Settings',
+          title: t('tab_settings'),
           tabBarIcon: ({ color }: { color: string }) => <MaterialCommunityIcons name="cog" size={24} color={color} />,
         }}
       />

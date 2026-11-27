@@ -7,10 +7,12 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { CustomAlert } from '../../src/providers/AlertProvider';
 import { useAuthStore } from '../../src/store/authStore';
+import { useTranslation } from '../../src/i18n/useTranslation';
 
 export default function RecoveryCodeScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const { t } = useTranslation();
   const { recoveryCode, userString, accessToken, refreshToken } = useLocalSearchParams<{ recoveryCode: string, userString?: string, accessToken?: string, refreshToken?: string }>();
   const { setAuth } = useAuthStore();
   const [understood, setUnderstood] = useState(false);
@@ -45,7 +47,13 @@ export default function RecoveryCodeScreen() {
       try {
         const user = JSON.parse(userString);
         await setAuth(user, accessToken, refreshToken, true);
-        router.replace('/(tabs)');
+        const { useBusinessStore } = await import('../../src/store/businessStore');
+        const list = await useBusinessStore.getState().loadBusinesses(user.id);
+        if (list.length === 0) {
+          router.replace('/businesses/create');
+        } else {
+          router.replace('/(tabs)');
+        }
       } catch (e) {
         router.replace('/auth/login');
       }
@@ -61,7 +69,7 @@ export default function RecoveryCodeScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <Image source={require('../../assets/icon.png')} style={styles.logo} />
-      <Text variant="headlineMedium" style={styles.title}>Save Your Recovery Code</Text>
+      <Text variant="headlineMedium" style={styles.title}>{t('save_recovery_code')}</Text>
       
       <Text variant="bodyLarge" style={styles.warning}>
         This code is the <Text style={{fontWeight:'bold'}}>only</Text> way to recover your account if you forget your password.
@@ -71,13 +79,24 @@ export default function RecoveryCodeScreen() {
         It will never be shown again. If you lose both your password and this code, your account cannot be recovered.
       </Text>
 
-      <Surface style={styles.codeContainer} elevation={1}>
-        <Text variant="headlineSmall" style={styles.codeText}>{recoveryCode}</Text>
+      <Surface
+        style={[
+          styles.codeContainer,
+          {
+            backgroundColor: theme.colors.surfaceVariant,
+            borderColor: theme.colors.outline,
+          },
+        ]}
+        elevation={1}
+      >
+        <Text variant="headlineSmall" style={[styles.codeText, { color: theme.colors.onSurface }]}>
+          {recoveryCode}
+        </Text>
       </Surface>
 
       <View style={styles.actions}>
-        <Button icon="content-copy" mode="outlined" onPress={handleCopy} style={styles.actionBtn}>Copy Code</Button>
-        <Button icon="file-pdf-box" mode="outlined" onPress={handleDownloadPdf} style={styles.actionBtn}>Save PDF</Button>
+        <Button icon="content-copy" mode="outlined" onPress={handleCopy} style={styles.actionBtn}>{t('copy_code')}</Button>
+        <Button icon="file-pdf-box" mode="outlined" onPress={handleDownloadPdf} style={styles.actionBtn}>{t('save_pdf')}</Button>
       </View>
 
       <View style={styles.checkboxContainer}>
@@ -93,7 +112,7 @@ export default function RecoveryCodeScreen() {
         onPress={handleContinue}
         style={styles.continueBtn}
       >
-        Continue to App
+        {t('continue_to_app')}
       </Button>
     </View>
   );
@@ -104,7 +123,7 @@ const styles = StyleSheet.create({
   logo: { width: 60, height: 60, alignSelf: 'flex-start', marginBottom: 16, borderRadius: 12 },
   title: { marginBottom: 16, fontWeight: 'bold' },
   warning: { marginBottom: 16, lineHeight: 24 },
-  codeContainer: { padding: 24, alignItems: 'center', backgroundColor: '#f0f0f0', borderRadius: 12, marginVertical: 24 },
+  codeContainer: { padding: 24, alignItems: 'center', borderRadius: 12, borderWidth: 1, marginVertical: 24 },
   codeText: { fontWeight: 'bold', letterSpacing: 2 },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 32 },
   actionBtn: { flex: 0.48 },

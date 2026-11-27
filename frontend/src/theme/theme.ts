@@ -4,8 +4,8 @@ export const lightTheme = {
   ...MD3LightTheme,
   colors: {
     ...MD3LightTheme.colors,
-    primary: '#005AC1',
-    onPrimary: '#FFFFFF',
+    primary: '#3B82F6',
+    onPrimary: '#000000',
     primaryContainer: '#D8E2FF',
     onPrimaryContainer: '#001A41',
     secondary: '#575E71',
@@ -27,6 +27,14 @@ export const lightTheme = {
     surfaceVariant: '#E1E2EC',
     onSurfaceVariant: '#44474F',
     outline: '#74777F',
+    elevation: {
+      level0: 'transparent',
+      level1: '#FEFBFF',
+      level2: '#F5F6FA',
+      level3: '#ECEEF5',
+      level4: '#E4E7F0',
+      level5: '#DCE0EC',
+    },
   },
 };
 
@@ -34,8 +42,8 @@ export const darkTheme = {
   ...MD3DarkTheme,
   colors: {
     ...MD3DarkTheme.colors,
-    primary: '#ADC6FF',
-    onPrimary: '#002E69',
+    primary: '#60A5FA',
+    onPrimary: '#000000',
     primaryContainer: '#004494',
     onPrimaryContainer: '#D8E2FF',
     secondary: '#BFC6DC',
@@ -57,14 +65,22 @@ export const darkTheme = {
     surfaceVariant: '#44474F',
     onSurfaceVariant: '#C4C6D0',
     outline: '#8E9099',
+    elevation: {
+      level0: 'transparent',
+      level1: '#1B1B1F',
+      level2: '#232329',
+      level3: '#2B2B33',
+      level4: '#32323B',
+      level5: '#393944',
+    },
   },
 };
 export const softSlateTheme = {
   ...MD3LightTheme,
   colors: {
     ...MD3LightTheme.colors,
-    primary: '#2563EB',
-    onPrimary: '#FFFFFF',
+    primary: '#3B82F6',
+    onPrimary: '#000000',
     primaryContainer: '#DBEAFE',
     onPrimaryContainer: '#1E3A8A',
     secondary: '#14B8A6',
@@ -92,8 +108,8 @@ export const warmCreamTheme = {
   ...MD3LightTheme,
   colors: {
     ...MD3LightTheme.colors,
-    primary: '#EA580C',
-    onPrimary: '#FFFFFF',
+    primary: '#3B82F6',
+    onPrimary: '#000000',
     primaryContainer: '#FFEDD5',
     onPrimaryContainer: '#7C2D12',
     secondary: '#D97706',
@@ -121,8 +137,8 @@ export const midnightNavyTheme = {
   ...MD3DarkTheme,
   colors: {
     ...MD3DarkTheme.colors,
-    primary: '#3B82F6',
-    onPrimary: '#FFFFFF',
+    primary: '#60A5FA',
+    onPrimary: '#000000',
     primaryContainer: '#1E3A8A',
     onPrimaryContainer: '#DBEAFE',
     secondary: '#2DD4BF',
@@ -135,6 +151,14 @@ export const midnightNavyTheme = {
     onSurface: '#F8FAFC',
     surfaceVariant: '#334155',
     onSurfaceVariant: '#CBD5E1',
+    elevation: {
+      level0: 'transparent',
+      level1: '#1E293B',
+      level2: '#243247',
+      level3: '#2A3B54',
+      level4: '#304360',
+      level5: '#364C6D',
+    },
   },
 };
 
@@ -142,8 +166,8 @@ export const graphiteTheme = {
   ...MD3DarkTheme,
   colors: {
     ...MD3DarkTheme.colors,
-    primary: '#6366F1',
-    onPrimary: '#FFFFFF',
+    primary: '#60A5FA',
+    onPrimary: '#000000',
     primaryContainer: '#3730A3',
     onPrimaryContainer: '#E0E7FF',
     secondary: '#A855F7',
@@ -156,6 +180,14 @@ export const graphiteTheme = {
     onSurface: '#FAFAFA',
     surfaceVariant: '#3F3F46',
     onSurfaceVariant: '#D4D4D8',
+    elevation: {
+      level0: 'transparent',
+      level1: '#27272A',
+      level2: '#2E2E32',
+      level3: '#35353A',
+      level4: '#3C3C42',
+      level5: '#43434A',
+    },
   },
 };
 

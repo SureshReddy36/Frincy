@@ -1,5 +1,6 @@
 import { SyncRepository } from '../repositories/sync.repository';
 import { logger } from '../config/logger.config';
+import { emitSyncChanged } from '../realtime/socket';
 
 export class SyncService {
   private repo: SyncRepository;
@@ -37,12 +38,16 @@ export class SyncService {
 
     await this.repo.upsertSyncMetadata(userId, 'push');
 
+    if (result.uploaded > 0 && (result.affectedBusinessIds.length > 0 || result.affectedGroupIds.length > 0)) {
+      emitSyncChanged(result.affectedBusinessIds, result.changedTables, userId, result.affectedGroupIds);
+    }
+
     const duration = Date.now() - start;
     logger.info(
       `[Sync Push] Completed — uploaded=${result.uploaded} conflicts=${result.conflicts} duration=${duration}ms`,
     );
 
-    return { success: true, ...result };
+    return { success: true, uploaded: result.uploaded, conflicts: result.conflicts };
   }
 
   // ── Initial Sync ─────────────────────────────────────────────────────────

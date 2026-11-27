@@ -38,7 +38,14 @@ export const KpiCard = React.memo(({ label, value, subtitle, icon, color, index 
   return (
     <Animated.View style={[animStyle, styles.wrapper]}>
       <Surface
-        style={[styles.card, { backgroundColor: theme.colors.surface }]}
+        style={[
+          styles.card,
+          {
+            backgroundColor: theme.dark ? theme.colors.surface : theme.colors.background,
+            borderColor: color + '55',
+            borderWidth: 1.5,
+          },
+        ]}
         elevation={2}
         onTouchEnd={onPress}
       >

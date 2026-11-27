@@ -69,7 +69,14 @@ export default function RegisterScreen() {
         }
       });
     } catch (error: any) {
-      showError('Registration Failed', error.response?.data?.message || 'Unknown error');
+      const data = error.response?.data;
+      // Backend may return { message: "Validation Error", errors: [{message:"..."}] }
+      // or just { message: "some error" }. Always show the most specific text.
+      const detail =
+        data?.errors?.[0]?.message ||
+        data?.message ||
+        'Unknown error';
+      showError('Registration Failed', detail);
     } finally {
       setLoading(false);
     }

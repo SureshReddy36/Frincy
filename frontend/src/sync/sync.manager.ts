@@ -2,10 +2,11 @@ import { useEffect, useRef } from 'react';
 import NetInfo from '@react-native-community/netinfo';
 import { AppState, AppStateStatus } from 'react-native';
 import { SyncService } from './sync.service';
+import { socketClient } from './socket.client';
 import { useSyncStore } from '../store/syncStore';
 import { useAuthStore } from '../store/authStore';
 
-const BACKGROUND_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const FALLBACK_SYNC_INTERVAL_MS = 60 * 1000; // Fallback only when Socket.IO is disconnected
 
 // ─── Retry with Exponential Backoff ─────────────────────────────────────────
 
@@ -78,10 +79,14 @@ export function useSyncManager() {
 
   useEffect(() => {
     if (!user) {
-      // Clear any running interval when logged out
+      // Disconnect Socket.IO & clear interval when logged out
+      socketClient.disconnect();
       if (intervalRef.current) clearInterval(intervalRef.current);
       return;
     }
+
+    // Connect Socket.IO for real-time change notifications
+    socketClient.connect();
 
     // Initial sync on login / session restore
     NetInfo.fetch().then((state) => {
@@ -92,23 +97,30 @@ export function useSyncManager() {
       }
     });
 
-    // Re-sync when internet comes back
-    const stopNetwork = startNetworkMonitor(() => syncWithRetry());
+    // Re-sync & reconnect Socket.IO when internet comes back
+    const stopNetwork = startNetworkMonitor(() => {
+      socketClient.connect();
+      syncWithRetry();
+    });
 
-    // Re-sync when app returns to foreground
-    const stopAppState = startAppStateMonitor(() => syncWithRetry());
+    // Re-sync & ensure Socket.IO connected when app returns to foreground
+    const stopAppState = startAppStateMonitor(() => {
+      socketClient.connect();
+      syncWithRetry();
+    });
 
-    // Periodic background sync
+    // Gentle fallback sync ONLY if Socket.IO is disconnected (no aggressive polling)
     intervalRef.current = setInterval(() => {
       const { isOnline, status } = useSyncStore.getState();
-      if (isOnline && status !== 'Syncing') {
+      if (isOnline && status !== 'Syncing' && !socketClient.isConnected()) {
         syncWithRetry();
       }
-    }, BACKGROUND_SYNC_INTERVAL_MS);
+    }, FALLBACK_SYNC_INTERVAL_MS);
 
     return () => {
       stopNetwork();
       stopAppState();
+      socketClient.disconnect();
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [user]);

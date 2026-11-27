@@ -31,7 +31,7 @@ export class MemberRepository {
 
     return prisma.businessMember.findMany({
       where: whereClause,
-      include: { user: { select: { id: true, name: true, email: true } } }
+      include: { user: { select: { id: true, name: true, email: true, phone: true } } }
     });
   }
 
@@ -46,12 +46,27 @@ export class MemberRepository {
   }
 
   async removeMember(businessId: string, userId: string) {
-    return prisma.businessMember.update({
+    const now = new Date();
+    const res = await prisma.businessMember.update({
       where: { userId_businessId: { userId, businessId } },
       data: { 
-        deletedAt: new Date(),
+        deletedAt: now,
         version: { increment: 1 }
       }
     });
+
+    // Also soft-delete any folder memberships for this user in this business
+    const groups = await prisma.customerGroup.findMany({
+      where: { businessId },
+      select: { id: true },
+    });
+    if (groups.length > 0) {
+      await prisma.folderMember.updateMany({
+        where: { userId, groupId: { in: groups.map((g) => g.id) }, deletedAt: null },
+        data: { deletedAt: now, updatedAt: now, version: { increment: 1 } },
+      });
+    }
+
+    return res;
   }
 }

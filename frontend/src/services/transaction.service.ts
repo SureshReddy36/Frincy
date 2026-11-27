@@ -7,6 +7,9 @@ import { permissionService } from './permission.service';
 import { database } from '../database';
 import { editHistory } from '../database/schema';
 import { useAuthStore } from '../store/authStore';
+import { notifyDashboardUpdate } from './dashboard.service';
+import { notificationService } from './notification.service';
+import { activityService } from './activity.service';
 
 class TransactionService extends BaseService<TransactionRepository, NewTransaction, Transaction> {
   constructor() {
@@ -56,9 +59,26 @@ class TransactionService extends BaseService<TransactionRepository, NewTransacti
       
       if (amountChange !== 0) {
         await customerRepository.updateBalance(ledger.customerId, amountChange);
+        const updatedCustomer = await customerRepository.findById(ledger.customerId);
+        if (updatedCustomer && (updatedCustomer.balance || 0) >= -0.001) {
+          await notificationService.clearRemindersForCustomer(ledger.businessId, ledger.customerId);
+        }
       }
+
+      await activityService.log(ledger.businessId, 'CREATE', 'TRANSACTION', transaction.id, {
+        groupId: customer?.groupId,
+        customerId: ledger.customerId,
+        customerName: customer?.name,
+        amount: data.amount,
+        txType: data.type,
+      });
     }
 
+    notifyDashboardUpdate();
+    try {
+      const { SyncService } = await import('../sync/sync.service');
+      SyncService.runSync().catch(console.error);
+    } catch {}
     return transaction;
   }
 
@@ -74,12 +94,27 @@ class TransactionService extends BaseService<TransactionRepository, NewTransacti
       if (customer) {
         await permissionService.assertFolderAccess(ledger.businessId, customer.groupId, 'EDIT_TX');
       }
+
+      // If amount or type changed, adjust customer balance
+      const oldContribution = ['INCOME', 'GOT'].includes(tx.type) ? tx.amount : -tx.amount;
+      const newType = data.type ?? tx.type;
+      const newAmount = data.amount !== undefined ? data.amount : tx.amount;
+      const newContribution = ['INCOME', 'GOT'].includes(newType) ? newAmount : -newAmount;
+      const difference = newContribution - oldContribution;
+
+      if (difference !== 0) {
+        await customerRepository.updateBalance(ledger.customerId, difference);
+        const updatedCustomer = await customerRepository.findById(ledger.customerId);
+        if (updatedCustomer && (updatedCustomer.balance || 0) >= -0.001) {
+          await notificationService.clearRemindersForCustomer(businessId, ledger.customerId);
+        }
+      }
     }
     
-    // Record edit history for Managers and Workers
+    // Record edit history for Staff
     if (businessId) {
       const role = await permissionService.getBusinessRole(businessId);
-      if (role === 'MANAGER' || role === 'WORKER') {
+      if (role === 'STAFF' || role === 'MANAGER' || role === 'WORKER') {
         const userId = useAuthStore.getState().user?.id;
         if (userId) {
           const generateId = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
@@ -117,7 +152,46 @@ class TransactionService extends BaseService<TransactionRepository, NewTransacti
       }
     }
 
+    const diffs: Array<{ field: string; label: string; from?: any; to?: any }> = [];
+    if (data.amount !== undefined && data.amount !== tx.amount) {
+      diffs.push({ field: 'amount', label: 'transaction amount', from: tx.amount, to: data.amount });
+    }
+    if (data.type !== undefined && data.type !== tx.type) {
+      diffs.push({ field: 'type', label: 'transaction type', from: tx.type, to: data.type });
+    }
+    if (data.note !== undefined && (data.note || '') !== (tx.note || '')) {
+      diffs.push({ field: 'note', label: 'transaction note' });
+    }
+    if (data.date !== undefined && data.date !== tx.date) {
+      diffs.push({ field: 'date', label: 'transaction date' });
+    }
+
     await this.repository.update(id, data);
+    if (ledger) {
+      const customer = ledger.customerId ? await customerRepository.findById(ledger.customerId) : null;
+      await activityService.log(ledger.businessId, 'UPDATE', 'TRANSACTION', id, {
+        groupId: customer?.groupId,
+        customerId: ledger.customerId,
+        customerName: customer?.name,
+        amount: data.amount !== undefined ? data.amount : tx.amount,
+        txType: data.type ?? tx.type,
+        changes: diffs,
+      });
+    }
+    notifyDashboardUpdate();
+    try {
+      const { SyncService } = await import('../sync/sync.service');
+      SyncService.runSync().catch(console.error);
+    } catch {}
+  }
+
+  override async update(id: string, data: Partial<NewTransaction>): Promise<Transaction> {
+    await this.updateTransaction(id, data as any);
+    return (await this.repository.findById(id))!;
+  }
+
+  override async delete(id: string): Promise<void> {
+    await this.deleteTransaction(id);
   }
 
   async deleteTransaction(id: string): Promise<void> {
@@ -130,9 +204,34 @@ class TransactionService extends BaseService<TransactionRepository, NewTransacti
       if (customer) {
         await permissionService.assertFolderAccess(ledger.businessId, customer.groupId, 'DELETE_TX');
       }
+
+      // Reverse customer balance on delete
+      const oldContribution = ['INCOME', 'GOT'].includes(tx.type) ? tx.amount : -tx.amount;
+      if (oldContribution !== 0) {
+        await customerRepository.updateBalance(ledger.customerId, -oldContribution);
+        const updatedCustomer = await customerRepository.findById(ledger.customerId);
+        if (updatedCustomer && (updatedCustomer.balance || 0) >= -0.001) {
+          await notificationService.clearRemindersForCustomer(ledger.businessId, ledger.customerId);
+        }
+      }
     }
     
     await this.repository.delete(id);
+    if (ledger) {
+      const customer = ledger.customerId ? await customerRepository.findById(ledger.customerId) : null;
+      await activityService.log(ledger.businessId, 'DELETE', 'TRANSACTION', id, {
+        groupId: customer?.groupId,
+        customerId: ledger.customerId,
+        customerName: customer?.name,
+        amount: tx.amount,
+        txType: tx.type,
+      });
+    }
+    notifyDashboardUpdate();
+    try {
+      const { SyncService } = await import('../sync/sync.service');
+      SyncService.runSync().catch(console.error);
+    } catch {}
   }
 }
 

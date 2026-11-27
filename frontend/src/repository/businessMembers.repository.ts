@@ -25,10 +25,16 @@ class BusinessMemberRepository extends BaseRepository<typeof businessMembers, Ne
         )
       );
     
-    return results.map(r => ({
-      ...r.member,
-      user: r.user
-    })) as unknown as (BusinessMember & { user?: any })[];
+    const rolePriority: Record<string, number> = { OWNER: 4, MANAGER: 3, STAFF: 2, WORKER: 1 };
+    const byUser = new Map<string, BusinessMember & { user?: any }>();
+    for (const r of results) {
+      const item = { ...r.member, user: r.user } as unknown as (BusinessMember & { user?: any });
+      const existing = byUser.get(item.userId);
+      if (!existing || (rolePriority[item.role] || 0) > (rolePriority[existing.role] || 0)) {
+        byUser.set(item.userId, item);
+      }
+    }
+    return Array.from(byUser.values());
   }
 }
 

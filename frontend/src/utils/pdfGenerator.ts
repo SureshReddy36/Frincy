@@ -1,35 +1,116 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Customer, Transaction } from '../database/models';
+import { CustomAlert } from '../providers/AlertProvider';
 
 export async function generateLedgerPDF(customer: Customer, transactions: Transaction[], runningBalance: number) {
+  const absBal = Math.abs(runningBalance);
+  const balStatus = runningBalance < 0 ? 'You will get' : runningBalance > 0 ? 'You will give' : 'Settled';
+  const balColor = runningBalance < 0 ? '#f87171' : runningBalance > 0 ? '#4ade80' : '#f8fafc';
+
   const html = `
+    <!DOCTYPE html>
     <html>
       <head>
+        <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
         <style>
-          body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 20px; color: #333; }
-          h1 { text-align: center; color: #111; }
-          .header { margin-bottom: 20px; border-bottom: 2px solid #eee; padding-bottom: 10px; }
-          .summary { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 18px; }
-          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-          th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
-          th { background-color: #f8f9fa; font-weight: bold; }
-          .income { color: #22c55e; }
-          .expense { color: #ef4444; }
-          .balance { font-weight: bold; }
+          * { box-sizing: border-box; margin: 0; padding: 0; }
+          body {
+            font-family: -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            padding: 28px;
+            background-color: #0f172a;
+            color: #f8fafc;
+          }
+          .header {
+            margin-bottom: 24px;
+            border-bottom: 2px solid #334155;
+            padding-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+          }
+          h1 {
+            font-size: 24px;
+            color: #f8fafc;
+            margin-bottom: 6px;
+          }
+          .sub {
+            color: #94a3b8;
+            font-size: 13px;
+            margin-top: 4px;
+          }
+          .summary {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin-bottom: 24px;
+            font-size: 15px;
+          }
+          .balance {
+            font-weight: 700;
+            font-size: 18px;
+            color: ${balColor};
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+            background-color: #1e293b;
+            border-radius: 10px;
+            overflow: hidden;
+          }
+          th, td {
+            border-bottom: 1px solid #334155;
+            padding: 12px 14px;
+            text-align: left;
+            font-size: 13px;
+          }
+          th {
+            background-color: #1e1b4b;
+            color: #e0e7ff;
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.6px;
+          }
+          tr:nth-child(even) {
+            background-color: #162032;
+          }
+          .income { color: #4ade80; font-weight: 700; }
+          .expense { color: #f87171; font-weight: 700; }
+          .footer {
+            text-align: center;
+            margin-top: 36px;
+            font-size: 11px;
+            color: #64748b;
+          }
+          @page { size: A4; margin: 12mm; background-color: #0f172a; }
         </style>
       </head>
       <body>
         <div class="header">
-          <h1>Ledger Statement</h1>
-          <p><strong>Customer:</strong> ${customer.name}</p>
-          <p><strong>Phone:</strong> ${customer.phone || 'N/A'}</p>
+          <div>
+            <h1>Ledger Statement</h1>
+            <p class="sub"><strong>Party:</strong> ${customer.name}</p>
+            <p class="sub"><strong>Phone:</strong> ${customer.phone || 'N/A'}</p>
+          </div>
+          <div style="text-align: right;">
+            <p class="sub">Generated on</p>
+            <p class="sub" style="color: #e2e8f0; font-weight: 600;">${new Date().toLocaleDateString()}</p>
+          </div>
         </div>
+
         <div class="summary">
-          <span><strong>Total Transactions:</strong> ${transactions.length}</span>
-          <span class="balance"><strong>Net Balance:</strong> ₹${runningBalance.toFixed(2)} ${runningBalance >= 0 ? '(Cr)' : '(Dr)'}</span>
+          <span><strong>Total Entries:</strong> ${transactions.length}</span>
+          <span class="balance">${balStatus}: ₹${absBal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
         </div>
+
         <table>
           <thead>
             <tr>
@@ -40,24 +121,83 @@ export async function generateLedgerPDF(customer: Customer, transactions: Transa
             </tr>
           </thead>
           <tbody>
-            ${transactions.map(t => `
+            ${transactions.map(t => {
+              const isGot = ['INCOME', 'GOT'].includes(t.type);
+              const ts = t.date > 1e11 ? t.date : t.date * 1000;
+              return `
               <tr>
-                <td>${new Date(t.date * 1000).toLocaleDateString()}</td>
+                <td>${new Date(ts).toLocaleDateString()}</td>
                 <td>${t.note || '-'}</td>
-                <td class="${['INCOME', 'GOT'].includes(t.type) ? 'income' : 'expense'}">${t.type}</td>
-                <td>${t.amount.toFixed(2)}</td>
-              </tr>
-            `).join('')}
+                <td class="${isGot ? 'income' : 'expense'}">${isGot ? 'YOU GOT' : 'YOU GAVE'}</td>
+                <td class="${isGot ? 'income' : 'expense'}">₹${t.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+              </tr>`;
+            }).join('')}
           </tbody>
         </table>
-        <p style="text-align: center; margin-top: 40px; font-size: 12px; color: #888;">Generated by Frincy</p>
+        <p class="footer">Generated by Frincy</p>
       </body>
     </html>
   `;
 
-  try {
-    await Print.printAsync({ html });
-  } catch (error) {
-    console.error('Error generating PDF:', error);
-  }
+  let isPdfBusy = false;
+
+  const saveAndShare = async () => {
+    if (isPdfBusy) return;
+    isPdfBusy = true;
+    try {
+      const result = await Print.printToFileAsync({ html, base64: true });
+      let shareUri = result.uri;
+
+      if (result.base64) {
+        const safeName = customer.name.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const dest = `${FileSystem.documentDirectory}Statement_${safeName}_${Date.now()}.pdf`;
+        await FileSystem.writeAsStringAsync(dest, result.base64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        shareUri = dest;
+      }
+
+      const available = await Sharing.isAvailableAsync();
+      if (available) {
+        await Sharing.shareAsync(shareUri, {
+          UTI: '.pdf',
+          mimeType: 'application/pdf',
+          dialogTitle: `Share ${customer.name} Statement`,
+        });
+      } else {
+        CustomAlert.alert('Saved', `PDF saved to:\n${shareUri}`);
+      }
+    } catch (error) {
+      console.error('Error sharing/saving PDF:', error);
+      CustomAlert.alert('Error', 'Failed to save or share PDF.');
+    } finally {
+      isPdfBusy = false;
+    }
+  };
+
+  CustomAlert.alert(
+    'Ledger Statement PDF',
+    'Choose how you want to export this dark-themed statement:',
+    [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Print / Save PDF',
+        onPress: async () => {
+          if (isPdfBusy) return;
+          isPdfBusy = true;
+          try {
+            await Print.printAsync({ html });
+          } catch (e) {
+            console.error('Print error:', e);
+          } finally {
+            isPdfBusy = false;
+          }
+        },
+      },
+      {
+        text: 'Share / Save File',
+        onPress: saveAndShare,
+      },
+    ]
+  );
 }

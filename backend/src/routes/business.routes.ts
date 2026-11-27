@@ -21,7 +21,7 @@ router.post('/', validate(createBusinessSchema), createBusiness);
 router.get('/', validate(getBusinessesSchema), getBusinesses);
 
 // Requires roles
-router.get('/:id', requireRole('VIEWER'), getBusinessById);
+router.get('/:id', requireRole('STAFF'), getBusinessById);
 router.patch('/:id', requireRole('ADMIN'), validate(updateBusinessSchema), updateBusiness);
 router.delete('/:id', requireRole('OWNER'), deleteBusiness);
 

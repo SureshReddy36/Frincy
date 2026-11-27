@@ -2,16 +2,22 @@ import { useSyncStore } from '../store/syncStore';
 import { useBusinessStore } from '../store/businessStore';
 import { UploadProcessor } from './upload.processor';
 import { DownloadProcessor } from './download.processor';
+import { emitDataChanged } from './socket.client';
 
 export class SyncService {
+  private static pendingSyncRequested = false;
+
   /**
    * Main synchronization orchestrator
    */
-  static async runSync(options?: { forceFullSync?: boolean }): Promise<void> {
+  static async runSync(options?: { forceFullSync?: boolean; pullOnly?: boolean }): Promise<void> {
     const syncStore = useSyncStore.getState();
 
-    // Guard: never run two syncs concurrently
-    if (syncStore.status === 'Syncing') return;
+    // If a sync is already running, queue a follow-up sync so mutations are never dropped
+    if (syncStore.status === 'Syncing') {
+      this.pendingSyncRequested = true;
+      return;
+    }
     if (!syncStore.isOnline) return;
 
     const startTime = Date.now();
@@ -21,8 +27,10 @@ export class SyncService {
     const activeBusinessId = useBusinessStore.getState().activeBusinessId;
 
     try {
-      // 1. Push local changes first
-      await UploadProcessor.pushPendingChanges(syncStore.lastSyncedAt ?? 0);
+      // 1. Push pending local changes (skipped on pullOnly Socket.IO notifications)
+      if (!options?.pullOnly) {
+        await UploadProcessor.pushPendingChanges(syncStore.lastSyncedAt ?? 0, false);
+      }
 
       // 2. Pull server changes
       const newTimestamp = await DownloadProcessor.pullChanges(
@@ -39,6 +47,8 @@ export class SyncService {
       syncStore.setStatus('Synced');
       syncStore.setPendingCount(0);
       syncStore.setFailedCount(0);
+
+      emitDataChanged();
 
       syncStore.addLog({
         timestamp: now,
@@ -62,6 +72,14 @@ export class SyncService {
       });
 
       throw error; // Re-throw for retry handler
+    } finally {
+      if (this.pendingSyncRequested) {
+        this.pendingSyncRequested = false;
+        // Run queued sync on next microtask
+        setTimeout(() => {
+          this.runSync().catch(() => {});
+        }, 150);
+      }
     }
   }
 

@@ -8,6 +8,7 @@ import { ledgers, editHistory } from '../database/schema';
 import { eq } from 'drizzle-orm';
 import { permissionService } from './permission.service';
 import { useAuthStore } from '../store/authStore';
+import { activityService } from './activity.service';
 
 class CustomerService extends BaseService<CustomerRepository, NewCustomer, Customer> {
   constructor() {
@@ -21,6 +22,13 @@ class CustomerService extends BaseService<CustomerRepository, NewCustomer, Custo
     
     await permissionService.assertFolderAccess(businessId, groupId, 'VIEW');
     return this.repository.searchActiveCustomers(businessId, groupId, searchQuery);
+  }
+
+  async getAllBusinessCustomers(businessId: string, searchQuery: string = ''): Promise<Customer[]> {
+    if (!businessId) return [];
+    const role = await permissionService.getBusinessRole(businessId);
+    if (!role) return [];
+    return this.repository.searchActiveCustomers(businessId, '', searchQuery);
   }
 
   // Override create to enforce balance initialization
@@ -52,6 +60,18 @@ class CustomerService extends BaseService<CustomerRepository, NewCustomer, Custo
       type: 'CUSTOMER'
     });
 
+    await activityService.log(customer.businessId, 'CREATE', 'CUSTOMER', customer.id, {
+      groupId: customer.groupId,
+      customerId: customer.id,
+      customerName: customer.name,
+    });
+
+    // Immediately push to cloud so other shared members get this customer
+    try {
+      const { SyncService } = await import('../sync/sync.service');
+      SyncService.runSync().catch(console.error);
+    } catch {}
+
     return customer;
   }
 
@@ -61,9 +81,9 @@ class CustomerService extends BaseService<CustomerRepository, NewCustomer, Custo
 
     await permissionService.assertFolderAccess(businessId, customer.groupId, 'EDIT_CUSTOMER');
 
-    // Record edit history for Managers and Workers
+    // Record edit history for Staff
     const role = await permissionService.getBusinessRole(businessId);
-    if (role === 'MANAGER' || role === 'WORKER') {
+    if (role === 'STAFF' || role === 'MANAGER' || role === 'WORKER') {
       const userId = useAuthStore.getState().user?.id;
       if (userId) {
         // Create an ID similarly to BaseRepository (simple random UUID for this offline app)
@@ -102,7 +122,28 @@ class CustomerService extends BaseService<CustomerRepository, NewCustomer, Custo
       }
     }
 
+    const diffs: Array<{ field: string; label: string; from?: any; to?: any }> = [];
+    if (data.name !== undefined && data.name !== customer.name) {
+      diffs.push({ field: 'name', label: 'customer name', from: customer.name, to: data.name });
+    }
+    if (data.phone !== undefined && (data.phone || '') !== (customer.phone || '')) {
+      diffs.push({ field: 'phone', label: 'phone number', from: customer.phone || 'none', to: data.phone || 'none' });
+    }
+    if (data.address !== undefined && (data.address || '') !== (customer.address || '')) {
+      diffs.push({ field: 'address', label: 'customer address' });
+    }
+
     await this.repository.update(id, data);
+    await activityService.log(businessId, 'UPDATE', 'CUSTOMER', id, {
+      groupId: data.groupId || customer.groupId,
+      customerId: id,
+      customerName: data.name || customer.name,
+      changes: diffs,
+    });
+    try {
+      const { SyncService } = await import('../sync/sync.service');
+      SyncService.runSync().catch(console.error);
+    } catch {}
   }
 
   async deleteCustomer(businessId: string, id: string): Promise<void> {
@@ -119,6 +160,15 @@ class CustomerService extends BaseService<CustomerRepository, NewCustomer, Custo
     }
     
     await this.repository.delete(id);
+    await activityService.log(businessId, 'DELETE', 'CUSTOMER', id, {
+      groupId: customer.groupId,
+      customerId: id,
+      customerName: customer.name,
+    });
+    try {
+      const { SyncService } = await import('../sync/sync.service');
+      SyncService.runSync().catch(console.error);
+    } catch {}
   }
 
   async migrateStandaloneLedgers(businessId: string): Promise<void> {

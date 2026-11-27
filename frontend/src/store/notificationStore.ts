@@ -1,13 +1,11 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { createMMKV } from 'react-native-mmkv';
-
-const storage = createMMKV({ id: 'notification-settings-storage' });
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const zustandStorage = {
-  setItem: (name: string, value: string) => storage.set(name, value),
-  getItem: (name: string) => storage.getString(name) ?? null,
-  removeItem: (name: string) => storage.remove(name),
+  setItem: async (name: string, value: string) => { await AsyncStorage.setItem(name, value); },
+  getItem: async (name: string) => { const v = await AsyncStorage.getItem(name); return v ?? null; },
+  removeItem: async (name: string) => { await AsyncStorage.removeItem(name); },
 };
 
 interface NotificationSettingsState {

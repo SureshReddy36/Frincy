@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { MemberService } from '../services/member.service';
 import { asyncHandler } from '../middlewares/asyncHandler';
+import { emitSyncChanged, revokeUserBusinessAccess } from '../realtime/socket';
 
 const memberService = new MemberService();
 
@@ -25,11 +26,14 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
   const { businessId, userId } = req.params;
   const { role } = req.body;
   const member = await memberService.updateRole(String(businessId), String(userId), role);
+  emitSyncChanged([String(businessId)], ['business_members'], req.user?.id || '');
   res.status(200).json({ success: true, data: member });
 });
 
 export const removeMember = asyncHandler(async (req: Request, res: Response) => {
   const { businessId, userId } = req.params;
   await memberService.removeMember(String(businessId), String(userId));
+  await revokeUserBusinessAccess(String(userId), String(businessId));
+  emitSyncChanged([String(businessId)], ['business_members'], req.user?.id || '');
   res.status(200).json({ success: true, message: 'Member removed successfully' });
 });

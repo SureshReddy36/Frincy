@@ -1,6 +1,6 @@
 import { database } from '../database';
 import { folderInvites } from '../database/schema';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, sql, inArray } from 'drizzle-orm';
 import { BaseRepository } from './base.repository';
 
 export class FolderInviteRepository extends BaseRepository<typeof folderInvites, any, any> {
@@ -21,12 +21,19 @@ export class FolderInviteRepository extends BaseRepository<typeof folderInvites,
   }
 
   async findByToken(token: string) {
+    const clean = token.trim().toUpperCase();
+    const rawClean = clean.replace(/[^A-Z0-9]/g, '');
+    const variants = [clean, rawClean];
+    if (rawClean.length === 8) {
+      variants.push(`${rawClean.slice(0, 4)}-${rawClean.slice(4)}`);
+    }
+
     const results = await database
       .select()
       .from(folderInvites)
       .where(
         and(
-          eq(folderInvites.token, token),
+          inArray(folderInvites.token, variants),
           eq(folderInvites.status, 'ACTIVE'),
           sql`${folderInvites.deletedAt} IS NULL`
         )

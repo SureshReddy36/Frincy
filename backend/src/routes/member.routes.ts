@@ -16,7 +16,7 @@ import {
 const router = Router({ mergeParams: true }); // Merge params to get businessId from parent route
 
 router.post('/', requireRole('ADMIN'), validate(inviteMemberSchema), inviteMember);
-router.get('/', requireRole('VIEWER'), validate(getMembersSchema), getMembers);
+router.get('/', requireRole('STAFF'), validate(getMembersSchema), getMembers);
 router.patch('/:userId', requireRole('ADMIN'), validate(updateRoleSchema), updateMemberRole);
 router.delete('/:userId', requireRole('ADMIN'), removeMember);
 

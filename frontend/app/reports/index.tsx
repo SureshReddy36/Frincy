@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, useTheme, List, Divider } from 'react-native-paper';
-import { useRouter } from 'expo-router';
+import { Text, useTheme, List, Divider, Appbar } from 'react-native-paper';
+import { useRouter, Stack } from 'expo-router';
 
 const REPORT_CATEGORIES = [
   {
@@ -46,17 +46,18 @@ export default function ReportsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={[styles.header, { backgroundColor: theme.colors.surface }]}>
-        <Text variant="headlineMedium" style={{ color: theme.colors.onSurface, fontWeight: '700' }}>
-          Reports Center
-        </Text>
-        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4 }}>
-          Generate professional reports, export to PDF or CSV.
-        </Text>
-      </View>
+      <Stack.Screen options={{ headerShown: false }} />
+      <Appbar.Header style={{ backgroundColor: theme.colors.surface }}>
+        <Appbar.BackAction onPress={() => router.back()} />
+        <Appbar.Content title="Reports Center" />
+      </Appbar.Header>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {REPORT_CATEGORIES.map((cat, idx) => (
+        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, marginBottom: 16 }}>
+          Generate professional reports, export to PDF or CSV.
+        </Text>
+
+        {REPORT_CATEGORIES.map((cat) => (
           <View key={cat.title} style={styles.categoryContainer}>
             <List.Subheader style={[styles.subHeader, { color: cat.color }]}>
               {cat.title}
@@ -90,15 +91,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    padding: 20,
-    paddingTop: 60,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-  },
   content: {
     padding: 16,
   },
@@ -108,7 +100,7 @@ const styles = StyleSheet.create({
   subHeader: {
     fontSize: 16,
     fontWeight: '700',
-    marginLeft: -16,
+    paddingHorizontal: 0,
   },
   card: {
     borderRadius: 16,
@@ -116,3 +108,4 @@ const styles = StyleSheet.create({
     elevation: 1,
   }
 });
+

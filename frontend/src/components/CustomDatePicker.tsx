@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Dialog, Portal, Button, Text, useTheme, IconButton } from 'react-native-paper';
+import { View, StyleSheet, ScrollView, TouchableOpacity, TouchableWithoutFeedback } from 'react-native';
+import { Button, Text, useTheme, IconButton } from 'react-native-paper';
 
 interface CustomDatePickerProps {
   visible: boolean;
@@ -27,6 +27,16 @@ export const CustomDatePicker = ({ visible, onDismiss, date, onConfirm }: Custom
       setViewMode('calendar');
     }
   }, [visible, date]);
+
+  const years = useMemo(() => {
+    const y = [];
+    for (let i = currentYear - 10; i <= currentYear + 10; i++) {
+      y.push(i);
+    }
+    return y;
+  }, [currentYear]);
+
+  if (!visible) return null;
 
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
@@ -57,23 +67,21 @@ export const CustomDatePicker = ({ visible, onDismiss, date, onConfirm }: Custom
     }
   };
 
-  const years = useMemo(() => {
-    const y = [];
-    for (let i = currentYear - 10; i <= currentYear + 10; i++) {
-      y.push(i);
-    }
-    return y;
-  }, [currentYear]);
-
   return (
-    <Portal>
-      <Dialog visible={visible} onDismiss={onDismiss} style={{ backgroundColor: theme.colors.surface }}>
+    <View style={styles.overlay} pointerEvents="auto">
+      {/* Dark overlay backdrop — tap to dismiss */}
+      <TouchableWithoutFeedback onPress={onDismiss}>
+        <View style={styles.backdrop} />
+      </TouchableWithoutFeedback>
+
+      {/* Calendar Card */}
+      <View style={[styles.dialogCard, { backgroundColor: theme.colors.surface }]}>
         <View style={[styles.header, { backgroundColor: theme.colors.primary }]}>
           <Text style={styles.headerText}>Select Date</Text>
           <Text style={styles.headerDate}>{selectedDate.toDateString()}</Text>
         </View>
 
-        <Dialog.Content style={{ padding: 0, paddingHorizontal: 16, paddingTop: 16 }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
           <View style={styles.controls}>
             <IconButton icon="chevron-left" onPress={prevMonth} disabled={viewMode === 'monthYear'} />
             <TouchableOpacity 
@@ -149,18 +157,48 @@ export const CustomDatePicker = ({ visible, onDismiss, date, onConfirm }: Custom
               Done Selecting
             </Button>
           )}
-        </Dialog.Content>
+        </View>
 
-        <Dialog.Actions>
+        <View style={styles.actions}>
           <Button onPress={onDismiss}>Cancel</Button>
           <Button onPress={handleConfirm}>OK</Button>
-        </Dialog.Actions>
-      </Dialog>
-    </Portal>
+        </View>
+      </View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 99999,
+    elevation: 99999,
+  },
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  dialogCard: {
+    width: '90%',
+    maxWidth: 360,
+    borderRadius: 28,
+    overflow: 'hidden',
+    elevation: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+  },
   header: {
     padding: 24,
     borderTopLeftRadius: 28,
@@ -172,7 +210,7 @@ const styles = StyleSheet.create({
   },
   headerDate: {
     color: '#fff',
-    fontSize: 32,
+    fontSize: 26,
     fontWeight: 'bold',
     marginTop: 4,
   },
@@ -220,5 +258,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginVertical: 2,
     marginHorizontal: 8,
-  }
+  },
+  actions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    padding: 16,
+    gap: 8,
+  },
 });

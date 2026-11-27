@@ -4,6 +4,7 @@ import { Appbar, List, useTheme, IconButton, Text, ActivityIndicator } from 'rea
 import { useRouter } from 'expo-router';
 import { apiClient } from '../../src/api/client';
 import * as Device from 'expo-device';
+import { getUniqueDeviceId } from '../../src/utils/device.util';
 import { CustomAlert } from '../../src/providers/AlertProvider';
 
 
@@ -56,7 +57,11 @@ export default function ActiveSessionsScreen() {
     ]);
   };
 
-  const currentDeviceId = Device.osBuildId || Device.modelId || 'unknown_device';
+  const [currentDeviceId, setCurrentDeviceId] = useState('');
+
+  useEffect(() => {
+    getUniqueDeviceId().then(setCurrentDeviceId);
+  }, []);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>

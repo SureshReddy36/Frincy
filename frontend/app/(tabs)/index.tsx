@@ -16,7 +16,7 @@ import {
   IconButton,
   Button,
 } from 'react-native-paper';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { useBusinessStore } from '../../src/store/businessStore';
@@ -24,19 +24,19 @@ import { useAuthStore } from '../../src/store/authStore';
 import { useDashboard, formatCompactCurrency } from '../../src/dashboard/useDashboard';
 import { useNotifications } from '../../src/notifications/useNotifications';
 import { KpiCard } from '../../src/dashboard/components/KpiCard';
-import { CashFlowChart } from '../../src/dashboard/components/CashFlowChart';
-import { CategoryBreakdown } from '../../src/dashboard/components/CategoryBreakdown';
 import { QuickActions } from '../../src/dashboard/components/QuickActions';
-import { TopCustomersList } from '../../src/dashboard/components/TopCustomersList';
 import { UpcomingReminders } from '../../src/dashboard/components/UpcomingReminders';
 import { DashboardSkeleton } from '../../src/dashboard/components/DashboardSkeleton';
 import { DateRangeSelector } from '../../src/dashboard/components/DateRangeSelector';
 import { SyncStatusBadge } from '../../src/components/SyncStatusBadge';
 import { useSync } from '../../src/sync/useSyncHook';
+import { onDataChanged } from '../../src/sync/socket.client';
+import { useTranslation } from '../../src/i18n/useTranslation';
 
 export default function DashboardScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const { t } = useTranslation();
   const { activeBusinessId } = useBusinessStore();
   const { user } = useAuthStore();
   const { status: syncStatus } = useSync();
@@ -54,26 +54,55 @@ export default function DashboardScreen() {
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+      const unsub = onDataChanged(() => {
+        refresh();
+      });
+      return () => unsub();
+    }, [refresh])
+  );
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    try {
+      const { SyncService } = await import('../../src/sync/sync.service');
+      await SyncService.runSync({ forceFullSync: true });
+    } catch {}
     await refresh();
     setRefreshing(false);
   }, [refresh]);
 
   if (!activeBusinessId) {
     return (
-      <View style={[styles.centered, { backgroundColor: theme.colors.background }]}>
+      <ScrollView
+        contentContainerStyle={[styles.centered, { flexGrow: 1, backgroundColor: theme.colors.background }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      >
         <Text style={{ fontSize: 48, marginBottom: 16 }}>🏢</Text>
         <Text variant="headlineMedium" style={{ color: theme.colors.onBackground, fontWeight: 'bold' }}>
-          No Business Selected
+          {t('no_business_selected')}
         </Text>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, textAlign: 'center', marginTop: 8, paddingHorizontal: 32 }}>
-          Go to Settings to create or select a business workspace.
+          {t('no_business_desc')}
         </Text>
-        <Button mode="contained" onPress={() => (router as any).push('/businesses/create')} style={{ marginTop: 24 }}>
-          Create Business
-        </Button>
-      </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 24 }}>
+          <Button mode="contained" onPress={() => (router as any).push('/businesses/create')}>
+            {t('create_business')}
+          </Button>
+          <Button 
+            mode="outlined" 
+            icon="sync" 
+            onPress={onRefresh}
+          >
+            {t('sync_cloud_data')}
+          </Button>
+          <Button mode="outlined" icon="qrcode-scan" onPress={() => (router as any).push('/join')}>
+            {t('join_folder')}
+          </Button>
+        </View>
+      </ScrollView>
     );
   }
 
@@ -98,12 +127,12 @@ export default function DashboardScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {/* ── App Bar ─────────────────────────────────────────────────────── */}
-      <Appbar.Header style={{ backgroundColor: theme.colors.surface }} elevated>
+      <Appbar.Header style={{ backgroundColor: theme.colors.background }} elevated>
         {searchVisible ? (
           <View style={styles.searchBar}>
             <RNTextInput
               autoFocus
-              placeholder="Search customers, ledgers, transactions..."
+              placeholder={t('search_all_placeholder')}
               placeholderTextColor={theme.colors.onSurfaceVariant}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -123,7 +152,7 @@ export default function DashboardScreen() {
         ) : (
           <>
             <Appbar.Content
-              title={user?.name ? `Hi, ${user.name.split(' ')[0]} 👋` : 'Dashboard'}
+              title={user?.name ? `${t('hi_greeting')}, ${user.name.split(' ')[0]} 👋` : t('tab_dashboard')}
               titleStyle={{ fontSize: 18, fontWeight: '700' }}
               style={{ paddingLeft: 16 }}
             />
@@ -150,7 +179,7 @@ export default function DashboardScreen() {
         <DateRangeSelector 
           selected={dateRange} 
           onSelect={(r) => { setDateRange(r); setCustomFilter(undefined); }} 
-          onCustomFilter={(filter) => setCustomFilter(filter)}
+          onCustomFilter={(filter) => { setCustomFilter(filter); setDateRange('custom'); }}
           customFilter={customFilter}
         />
 
@@ -158,21 +187,21 @@ export default function DashboardScreen() {
         <Animated.View entering={FadeInDown.duration(400)}>
           <Surface style={[styles.heroCard, { backgroundColor: theme.colors.primaryContainer }]} elevation={3}>
             <Text variant="labelLarge" style={{ color: theme.colors.onPrimaryContainer, opacity: 0.8 }}>
-              Total Balance
+              {t('total_balance')}
             </Text>
             <Text variant="displaySmall" style={{ color: theme.colors.onPrimaryContainer, fontWeight: '800', marginVertical: 4 }}>
               {fc(financial.totalBalance)}
             </Text>
             <View style={styles.heroRow}>
               <View style={styles.heroStat}>
-                <Text variant="bodySmall" style={{ color: theme.colors.onPrimaryContainer, opacity: 0.7 }}>Receivable</Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.onPrimaryContainer, opacity: 0.7 }}>{t('receivable')}</Text>
                 <Text variant="titleSmall" style={{ color: '#22c55e', fontWeight: '700' }}>
                   {fc(financial.totalReceivable)}
                 </Text>
               </View>
               <View style={styles.heroDivider} />
               <View style={styles.heroStat}>
-                <Text variant="bodySmall" style={{ color: theme.colors.onPrimaryContainer, opacity: 0.7 }}>Payable</Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.onPrimaryContainer, opacity: 0.7 }}>{t('payable')}</Text>
                 <Text variant="titleSmall" style={{ color: '#ef4444', fontWeight: '700' }}>
                   {fc(financial.totalPayable)}
                 </Text>
@@ -180,11 +209,12 @@ export default function DashboardScreen() {
               <View style={styles.heroDivider} />
               <View style={styles.heroStat}>
                 <Text variant="bodySmall" style={{ color: theme.colors.onPrimaryContainer, opacity: 0.7 }}>
-                  {financial.profit > 0 ? 'Net Profit' : financial.profit < 0 ? 'Net Loss' : 'Break Even'}
+                  {financial.profit > 0 ? t('net_profit') : financial.profit < 0 ? t('net_loss') : t('break_even')}
                 </Text>
                 <Text variant="titleSmall" style={{
-                  color: financial.profit > 0 ? '#22c55e' : financial.profit < 0 ? '#ef4444' : '#9ca3af',
+                  color: financial.profit > 0 ? '#22c55e' : financial.profit < 0 ? '#ef4444' : theme.colors.onPrimaryContainer,
                   fontWeight: '700',
+                  opacity: financial.profit === 0 ? 0.6 : 1,
                 }}>
                   {fc(Math.abs(financial.profit))}
                 </Text>
@@ -194,83 +224,49 @@ export default function DashboardScreen() {
         </Animated.View>
 
         {/* ── Financial KPIs ────────────────────────────────────────────── */}
-        <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
-          Financial Overview
-        </Text>
-        <View style={styles.kpiGrid}>
-          <KpiCard label="Income" value={fc(financial.income)} icon="💰" color="#22c55e" index={0} />
-          <KpiCard label="Expense" value={fc(financial.expense)} icon="💸" color="#ef4444" index={1} negative={financial.expense > financial.income} />
-          <KpiCard label="Today Income" value={fc(insights.todayIncome ?? 0)} icon="📈" color="#3b82f6" index={2} />
-          <KpiCard label="Today Expense" value={fc(insights.todayExpense ?? 0)} icon="📉" color="#f59e0b" index={3} />
-        </View>
+        <Surface
+          style={[
+            styles.sectionCard,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.dark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)',
+            },
+          ]}
+          elevation={1}
+        >
+          <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
+            {t('financial_overview')}
+          </Text>
+          <View style={styles.kpiGrid}>
+            <KpiCard label={t('income')} value={fc(financial.income)} icon="💰" color="#22c55e" index={0} />
+            <KpiCard label={t('expense')} value={fc(financial.expense)} icon="💸" color="#ef4444" index={1} negative={financial.expense > financial.income} />
+            <KpiCard label={t('today_income')} value={fc(insights.todayIncome ?? 0)} icon="📈" color="#3b82f6" index={2} />
+            <KpiCard label={t('today_expense')} value={fc(insights.todayExpense ?? 0)} icon="📉" color="#f59e0b" index={3} />
+          </View>
+        </Surface>
 
         {/* ── Customer KPIs ─────────────────────────────────────────────── */}
-        <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
-          Customers
-        </Text>
-        <View style={styles.kpiGrid}>
-          <KpiCard label="Total Customers" value={customers.total.toString()} icon="👥" color="#6366f1" index={0} />
-          <KpiCard label="With Due Amount" value={customers.withDue.toString()} icon="⚠️" color="#ef4444" index={1} />
-          <KpiCard label="With Credit" value={customers.withCredit.toString()} icon="✅" color="#22c55e" index={2} />
-          <KpiCard label="New This Month" value={customers.newThisMonth.toString()} icon="🆕" color="#3b82f6" index={3} />
-        </View>
-
-        {/* ── Ledger KPIs ───────────────────────────────────────────────── */}
-        <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
-          Ledgers
-        </Text>
-        <View style={styles.kpiGrid}>
-          <KpiCard label="Total Ledgers" value={ledgers.total.toString()} icon="📒" color="#f59e0b" index={0} />
-          <KpiCard label="Transactions" value={ledgers.totalTransactions.toString()} icon="↔️" color="#6366f1" index={1} />
-          <KpiCard
-            label="Avg Transaction"
-            value={fc(ledgers.avgTransactionValue)}
-            icon="📊" color="#a855f7" index={2}
-          />
-          <KpiCard label="Avg Daily Income" value={fc(insights.avgDailyIncome ?? 0)} icon="🎯" color="#22c55e" index={3} />
-        </View>
+        <Surface
+          style={[
+            styles.sectionCard,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.dark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)',
+            },
+          ]}
+          elevation={1}
+        >
+          <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
+            {t('customers')}
+          </Text>
+          <View style={styles.kpiGrid}>
+            <KpiCard label={t('total_customers')} value={customers.total.toString()} icon="👥" color="#6366f1" index={0} />
+            <KpiCard label={t('with_due_amount')} value={customers.withDue.toString()} icon="⚠️" color="#ef4444" index={1} />
+          </View>
+        </Surface>
 
         {/* ── Quick Actions ─────────────────────────────────────────────── */}
         <QuickActions businessId={activeBusinessId} />
-
-        {/* ── Cash Flow Chart ───────────────────────────────────────────── */}
-        <Text variant="titleMedium" style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
-          Cash Flow
-        </Text>
-        <CashFlowChart data={cashFlow} />
-
-        {/* ── Category Breakdown ────────────────────────────────────────── */}
-        <CategoryBreakdown data={categoryStats} />
-
-        {/* ── Top Customers ─────────────────────────────────────────────── */}
-        <TopCustomersList customers={topCustomers} />
-
-        {/* ── Insights Row ──────────────────────────────────────────────── */}
-        {insights.topSpendingCategory && (
-          <Surface style={[styles.insightsCard, { backgroundColor: theme.colors.secondaryContainer }]} elevation={1}>
-            <Text variant="titleSmall" style={{ color: theme.colors.onSecondaryContainer, fontWeight: '700', marginBottom: 8 }}>
-              💡 Business Insights
-            </Text>
-            <View style={styles.insightRow}>
-              <Text variant="bodySmall" style={{ color: theme.colors.onSecondaryContainer, opacity: 0.8 }}>Top Spending Category</Text>
-              <Text variant="bodyMedium" style={{ color: theme.colors.onSecondaryContainer, fontWeight: '700' }}>
-                {insights.topSpendingCategory}
-              </Text>
-            </View>
-            <View style={styles.insightRow}>
-              <Text variant="bodySmall" style={{ color: theme.colors.onSecondaryContainer, opacity: 0.8 }}>Most Active Customer</Text>
-              <Text variant="bodyMedium" style={{ color: theme.colors.onSecondaryContainer, fontWeight: '700' }}>
-                {insights.mostActiveCustomer}
-              </Text>
-            </View>
-            <View style={styles.insightRow}>
-              <Text variant="bodySmall" style={{ color: theme.colors.onSecondaryContainer, opacity: 0.8 }}>Avg Daily Expense</Text>
-              <Text variant="bodyMedium" style={{ color: theme.colors.onSecondaryContainer, fontWeight: '700' }}>
-                {fc(insights.avgDailyExpense ?? 0)}
-              </Text>
-            </View>
-          </Surface>
-        )}
 
         {/* ── Upcoming Reminders ────────────────────────────────────────── */}
         <UpcomingReminders reminders={upcomingReminders} onRefresh={refresh} />
@@ -301,18 +297,21 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 16 },
   col: { flex: 1 },
 
+  sectionCard: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1.5,
+  },
   sectionTitle: {
-    paddingHorizontal: 16,
-    marginBottom: 10,
-    marginTop: 4,
+    marginBottom: 12,
     fontWeight: '700',
   },
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: 12,
     gap: 12,
-    marginBottom: 16,
     justifyContent: 'space-between',
   },
 

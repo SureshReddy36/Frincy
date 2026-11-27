@@ -43,11 +43,20 @@ async function printHtml(html: string): Promise<void> {
 }
 
 async function savePdf(html: string, filename: string): Promise<string> {
-  const { uri } = await Print.printToFileAsync({ html });
-  // Move to a named file for sharing
+  const result = await Print.printToFileAsync({ html, base64: true });
   const dest = `${FileSystem.documentDirectory}${filename}.pdf`;
-  await FileSystem.moveAsync({ from: uri, to: dest });
-  return dest;
+  if (result.base64) {
+    await FileSystem.writeAsStringAsync(dest, result.base64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return dest;
+  }
+  try {
+    await FileSystem.copyAsync({ from: result.uri, to: dest });
+    return dest;
+  } catch {
+    return result.uri;
+  }
 }
 
 // ─── CSV ──────────────────────────────────────────────────────────────────────
@@ -63,7 +72,12 @@ async function saveCsv(csv: string, filename: string): Promise<string> {
 async function shareFile(uri: string): Promise<void> {
   const available = await Sharing.isAvailableAsync();
   if (!available) throw new Error('Sharing is not available on this device');
-  await Sharing.shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf' });
+  const isCsv = uri.endsWith('.csv');
+  await Sharing.shareAsync(uri, { 
+    UTI: isCsv ? 'public.comma-separated-values-text' : '.pdf', 
+    mimeType: isCsv ? 'text/csv' : 'application/pdf',
+    dialogTitle: 'Share Report'
+  });
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────

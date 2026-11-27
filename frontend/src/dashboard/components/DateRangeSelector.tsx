@@ -14,6 +14,7 @@ interface Props {
 }
 
 const RANGES: { key: DateRange; label: string }[] = [
+  { key: 'all', label: 'All' },
   { key: 'today', label: 'Today' },
 ];
 
@@ -71,6 +72,23 @@ export const DateRangeSelector = React.memo(({ selected, onSelect, onCustomFilte
         >
           {customFilter ? `${customFilter.from.toLocaleDateString()} - ${customFilter.to.toLocaleDateString()}` : 'Custom Range'}
         </Text>
+        {customFilter && (
+          <TouchableOpacity
+            onPress={(e) => {
+              e.stopPropagation();
+              onSelect('all');
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={{ marginLeft: 4 }}
+          >
+            <IconButton
+              icon="close-circle"
+              size={16}
+              iconColor={theme.colors.onPrimary}
+              style={{ margin: 0, padding: 0, width: 16, height: 16 }}
+            />
+          </TouchableOpacity>
+        )}
       </TouchableOpacity>
 
       <CustomDateRangePicker

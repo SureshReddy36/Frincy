@@ -13,6 +13,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSync } from '../../src/sync/useSyncHook';
 import { useAuthStore } from '../../src/store/authStore';
+import { useTranslation } from '../../src/i18n/useTranslation';
 
 const STATUS_COLORS: Record<string, string> = {
   Synced: '#22c55e',
@@ -26,6 +27,7 @@ export default function SyncStatusScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { user } = useAuthStore();
+  const { t } = useTranslation();
 
   const {
     status,
@@ -35,7 +37,6 @@ export default function SyncStatusScreen() {
     failedCount,
     logs,
     sync,
-    forceFullSync,
   } = useSync();
 
   const [refreshing, setRefreshing] = React.useState(false);
@@ -43,12 +44,6 @@ export default function SyncStatusScreen() {
   const handleSync = async () => {
     setRefreshing(true);
     await sync();
-    setRefreshing(false);
-  };
-
-  const handleForceSync = async () => {
-    setRefreshing(true);
-    await forceFullSync();
     setRefreshing(false);
   };
 
@@ -131,19 +126,11 @@ export default function SyncStatusScreen() {
             onPress={handleSync}
             loading={status === 'Syncing'}
             disabled={status === 'Syncing' || !isOnline}
+            buttonColor={theme.colors.primary}
+            textColor="#000000"
             style={styles.btn}
           >
-            Sync Now
-          </Button>
-
-          <Button
-            mode="outlined"
-            icon="database-refresh"
-            onPress={handleForceSync}
-            disabled={status === 'Syncing' || !isOnline}
-            style={styles.btn}
-          >
-            Force Full Sync
+            {t('sync_now')}
           </Button>
         </View>
 

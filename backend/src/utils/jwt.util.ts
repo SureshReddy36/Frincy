@@ -8,13 +8,13 @@ export interface JwtPayload {
 }
 
 export const generateAccessToken = (userId: string): string => {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: '1h' });
+  // 365-day access token: device never logs out until user explicitly logs out
+  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: '365d' });
 };
 
-export const generateRefreshToken = (userId: string, isRememberMe: boolean): string => {
-  // If Remember Me is checked, token lasts 30 days. Otherwise, 1 day.
-  const expiresIn = isRememberMe ? '30d' : '1d';
-  return jwt.sign({ userId }, REFRESH_SECRET, { expiresIn });
+export const generateRefreshToken = (userId: string, isRememberMe: boolean = true): string => {
+  // 365-day refresh token
+  return jwt.sign({ userId }, REFRESH_SECRET, { expiresIn: '365d' });
 };
 
 export const verifyAccessToken = (token: string): JwtPayload => {

@@ -6,6 +6,8 @@ import { folderMemberService } from '../../../src/services/folderMember.service'
 import { useBusinessStore } from '../../../src/store/businessStore';
 import { useAuthStore } from '../../../src/store/authStore';
 import { CustomAlert } from '../../../src/providers/AlertProvider';
+import { apiClient } from '../../../src/api/client';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
 export default function FolderMembersScreen() {
@@ -14,16 +16,27 @@ export default function FolderMembersScreen() {
   const router = useRouter();
   const { activeBusinessId, activeBusinessRole } = useBusinessStore();
   const { user } = useAuthStore();
+  const insets = useSafeAreaInsets();
 
   const [members, setMembers] = useState<any[]>([]);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [userIdInput, setUserIdInput] = useState('');
-  const [role, setRole] = useState('WORKER'); // Default role
+  const [role, setRole] = useState('STAFF'); // Default role
   const [loading, setLoading] = useState(false);
 
   const loadMembers = async () => {
     if (!activeBusinessId || !id || id === 'uncategorized') return;
     try {
+      // Try fetching live members with user details from server first
+      try {
+        const res = await apiClient.get(`/invites/members/${id}`);
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setMembers(res.data.data);
+          return;
+        }
+      } catch {}
+
+      // Fallback to local SQLite if offline
       const data = await folderMemberService.getMembers(activeBusinessId, id as string);
       setMembers(data);
     } catch (e: any) {
@@ -64,6 +77,10 @@ export default function FolderMembersScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
+            // Revoke on server immediately (pushes Socket.IO revocation to member)
+            try {
+              await apiClient.delete(`/invites/members/${id}/${memberId}`);
+            } catch {}
             await folderMemberService.removeMember(activeBusinessId!, id as string, memberId);
             loadMembers();
           } catch(e: any) {
@@ -76,10 +93,13 @@ export default function FolderMembersScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <Appbar.Header style={{ backgroundColor: theme.colors.surface }}>
+      <Appbar.Header style={{ backgroundColor: theme.colors.background }} statusBarHeight={insets.top}>
         <Appbar.BackAction onPress={() => router.back()} />
         <Appbar.Content title="Folder Members" />
-        {(activeBusinessRole === 'OWNER' || activeBusinessRole === 'MANAGER') && (
+        {activeBusinessRole === 'OWNER' && (
+          <Appbar.Action icon="qrcode-scan" onPress={() => router.push(`/folders/${id}/invite`)} />
+        )}
+        {activeBusinessRole === 'OWNER' && (
           <Appbar.Action icon="account-plus" onPress={() => setInviteOpen(true)} />
         )}
       </Appbar.Header>

@@ -1,6 +1,6 @@
 import { AuthRepository } from '../repositories/auth.repository';
 import { hashData, compareData, generateRecoveryCode } from '../utils/crypto.util';
-import { generateAccessToken, generateRefreshToken } from '../utils/jwt.util';
+import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt.util';
 
 export class AuthService {
   private repository: AuthRepository;
@@ -29,8 +29,8 @@ export class AuthService {
     await this.repository.createAuditLog(user.id, 'REGISTER', undefined, 'User registered account');
 
     const accessToken = generateAccessToken(user.id);
-    const refreshToken = generateRefreshToken(user.id, true); // default to true for rememberMe on register
-    await this.repository.storeRefreshToken(user.id, refreshToken, 30);
+    const refreshToken = generateRefreshToken(user.id, true);
+    await this.repository.storeRefreshToken(user.id, refreshToken, 365);
 
     return {
       accessToken,
@@ -53,9 +53,9 @@ export class AuthService {
     }
 
     const accessToken = generateAccessToken(user.id);
-    const refreshToken = generateRefreshToken(user.id, data.rememberMe);
+    const refreshToken = generateRefreshToken(user.id, true);
 
-    await this.repository.storeRefreshToken(user.id, refreshToken, data.rememberMe ? 30 : 1);
+    await this.repository.storeRefreshToken(user.id, refreshToken, 365);
 
     if (data.device) {
       await this.repository.upsertDeviceSession(user.id, {
@@ -72,6 +72,35 @@ export class AuthService {
       refreshToken,
       user: { id: user.id, email: user.email, name: user.name },
       hasRecoveryCode: !!user.recoveryCodeHash,
+    };
+  }
+
+  async refreshToken(token: string) {
+    if (!token) {
+      throw Object.assign(new Error('Refresh token is required'), { statusCode: 400 });
+    }
+
+    let payload: any;
+    try {
+      payload = verifyRefreshToken(token);
+    } catch {
+      throw Object.assign(new Error('Invalid or expired refresh token'), { statusCode: 401 });
+    }
+
+    const tokenRecord = await this.repository.findRefreshToken(token);
+    if (!tokenRecord || tokenRecord.revoked || new Date() > tokenRecord.expiresAt) {
+      throw Object.assign(new Error('Refresh token is invalid or expired'), { statusCode: 401 });
+    }
+
+    const user = await this.repository.findUserById(payload.userId);
+    if (!user) {
+      throw Object.assign(new Error('User not found'), { statusCode: 404 });
+    }
+
+    const newAccessToken = generateAccessToken(user.id);
+    return {
+      accessToken: newAccessToken,
+      user: { id: user.id, email: user.email, name: user.name },
     };
   }
 

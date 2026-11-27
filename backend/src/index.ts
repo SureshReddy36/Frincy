@@ -1,18 +1,50 @@
+import http from 'http';
 import app from './app';
 import { env } from './config/env.config';
 import { logger } from './config/logger.config';
 import { PrismaClient } from '@prisma/client';
+import { initSocketServer } from './realtime/socket';
 
 export const prisma = new PrismaClient();
 
+prisma.$use(async (params, next) => {
+  try {
+    return await next(params);
+  } catch (err: any) {
+    if (err?.code === 'P1001' || String(err?.message).includes("Can't reach database server")) {
+      logger.warn(`[Prisma] Transient Neon P1001 on ${params.model}.${params.action}, retrying in 2s...`);
+      await new Promise((res) => setTimeout(res, 2000));
+      return await next(params);
+    }
+    throw err;
+  }
+});
+
+const connectWithRetry = async (retries = 5, delayMs = 3000): Promise<void> => {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      await prisma.$connect();
+      logger.info('📦 Connected to PostgreSQL database');
+      return;
+    } catch (err: any) {
+      logger.warn(`Database connection attempt ${attempt}/${retries} failed: ${err.message}`);
+      if (attempt === retries) throw err;
+      logger.info(`Retrying in ${delayMs / 1000}s (waiting for database to wake up)...`);
+      await new Promise(res => setTimeout(res, delayMs));
+    }
+  }
+};
+
 const startServer = async () => {
   try {
-    // Test Database Connection
-    await prisma.$connect();
-    logger.info('📦 Connected to PostgreSQL database');
+    // Connect to database (with automatic retry for Neon serverless cold starts)
+    await connectWithRetry();
 
-    const server = app.listen(env.PORT, () => {
-      logger.info(`🚀 Server running in ${env.NODE_ENV} mode on port ${env.PORT}`);
+    const httpServer = http.createServer(app);
+    initSocketServer(httpServer);
+
+    const server = httpServer.listen(env.PORT, () => {
+      logger.info(`🚀 Server running in ${env.NODE_ENV} mode on port ${env.PORT} (HTTP + Socket.IO)`);
     });
 
     // Graceful Shutdown

@@ -4,11 +4,8 @@ import { Appbar, useTheme, Button, Text, Surface, ActivityIndicator, List } from
 import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { BackupService } from '../../src/backup/backupService';
-import { createMMKV } from 'react-native-mmkv';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CustomAlert } from '../../src/providers/AlertProvider';
-
-
-const storage = createMMKV({ id: 'backup-metadata' });
 
 export default function BackupScreen() {
   const theme = useTheme();
@@ -16,9 +13,12 @@ export default function BackupScreen() {
 
   const [loading, setLoading] = useState(false);
   const [loadingText, setLoadingText] = useState('');
-  
-  const lastBackupTime = storage.getString('last_backup_time');
-  const lastBackupSize = storage.getNumber('last_backup_record_count');
+  const [lastBackupTime, setLastBackupTime] = useState<string | null>(null);
+
+  // Load backup metadata on mount
+  React.useEffect(() => {
+    AsyncStorage.getItem('last_backup_time').then(v => setLastBackupTime(v));
+  }, []);
 
   const handleCreateBackup = async () => {
     try {
@@ -28,8 +28,7 @@ export default function BackupScreen() {
       const filePath = await BackupService.createLocalBackup();
       
       // Update metadata
-      storage.set('last_backup_time', new Date().toLocaleString());
-      storage.set('last_backup_record_count', Date.now()); // We can improve this if needed
+      await AsyncStorage.setItem('last_backup_time', new Date().toLocaleString());
 
       setLoadingText('Ready to save');
       await BackupService.shareBackup(filePath);
