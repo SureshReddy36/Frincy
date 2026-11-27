@@ -4,7 +4,8 @@ import Constants from 'expo-constants';
 
 // Auto-detect dev machine IP when running on physical device via Expo
 const devHost = Constants.expoConfig?.hostUri?.split(':')[0] || '192.168.31.102';
-const API_URL = process.env.EXPO_PUBLIC_API_URL || `http://${devHost}:3000/api/v1`;
+const rawApiUrl = (process.env.EXPO_PUBLIC_API_URL || `http://${devHost}:3000/api/v1`).replace(/\/+$/, '');
+const API_URL = rawApiUrl.endsWith('/api/v1') ? rawApiUrl : `${rawApiUrl}/api/v1`;
 
 export const apiClient = axios.create({
   baseURL: API_URL,
