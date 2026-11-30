@@ -3,6 +3,15 @@
     "name": "Frincy",
     "slug": "frincy",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3acde99b-30fc-4c5d-9f43-091cf8144ff7",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -67,7 +76,8 @@
       "expo-font",
       "expo-sqlite",
       "@react-native-community/datetimepicker",
-      "expo-image"
+      "expo-image",
+      "expo-updates"
     ],
     "experiments": {
       "typedRoutes": true
