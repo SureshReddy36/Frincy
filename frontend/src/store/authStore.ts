@@ -20,6 +20,7 @@ interface AuthState {
   
   setAuth: (user: User, accessToken: string, refreshToken: string, isRememberMe: boolean) => Promise<void>;
   setAccessToken: (accessToken: string) => Promise<void>;
+  updateUser: (partial: Partial<User>) => Promise<void>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
 }
@@ -43,6 +44,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setAccessToken: async (accessToken: string) => {
     await SecureStore.setItemAsync('access_token', accessToken);
     set({ accessToken });
+  },
+
+  updateUser: async (partial: Partial<User>) => {
+    const current = get().user;
+    if (!current) return;
+    const updated = { ...current, ...partial };
+    set({ user: updated });
+    try {
+      await SecureStore.setItemAsync('auth_user', JSON.stringify(updated));
+    } catch {}
   },
 
   logout: async () => {

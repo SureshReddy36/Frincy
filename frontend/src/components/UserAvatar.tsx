@@ -61,11 +61,15 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
             width: size,
             height: size,
             borderRadius: size / 2,
+            zIndex: 1,
           }}
           contentFit="cover"
           cachePolicy="memory-disk"
           transition={150}
-          onError={() => setHasError(true)}
+          onError={(e) => {
+            console.warn('[UserAvatar] Failed to load avatar:', uri, e?.error);
+            setHasError(true);
+          }}
         />
       )}
     </View>

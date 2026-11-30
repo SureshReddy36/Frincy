@@ -18,6 +18,7 @@ import { SyncService } from '../../src/sync/sync.service';
 import { useTranslation } from '../../src/i18n/useTranslation';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { UserAvatar } from '../../src/components/UserAvatar';
+import { apiClient } from '../../src/api/client';
 
 export default function SettingsScreen() {
   const theme = useTheme();
@@ -42,12 +43,19 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       useBusinessStore.getState().refreshRole();
-      if (user) {
-        invitationRepository.getPendingForUser(user.email ?? null, user.phone ?? null)
+      const currentUser = useAuthStore.getState().user;
+      if (currentUser) {
+        invitationRepository.getPendingForUser(currentUser.email ?? null, currentUser.phone ?? null)
           .then(setPendingInvitations)
           .catch(console.error);
+        apiClient.get('/auth/me').then((res) => {
+          const fresh = res.data?.data;
+          if (fresh) {
+            useAuthStore.getState().updateUser(fresh);
+          }
+        }).catch(() => {});
       }
-    }, [user])
+    }, [user?.id])
   );
 
   const resetAndSync = useCallback(async () => {

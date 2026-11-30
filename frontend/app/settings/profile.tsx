@@ -51,7 +51,7 @@ export default function ProfileScreen() {
       apiClient.get('/auth/me').then((res) => {
         const fresh = res.data?.data;
         if (fresh && user) {
-          useAuthStore.setState({ user: { ...user, ...fresh } as any });
+          useAuthStore.getState().updateUser(fresh);
           setAvatarUrl(fresh.avatarUrl || null);
           setProfileForm({ name: fresh.name || '', phone: fresh.phone || '' });
         }
@@ -96,7 +96,7 @@ export default function ProfileScreen() {
       const updated = res.data?.data;
       if (updated && user) {
         setAvatarUrl(updated.avatarUrl);
-        useAuthStore.setState({ user: { ...user, avatarUrl: updated.avatarUrl } as any });
+        await useAuthStore.getState().updateUser({ avatarUrl: updated.avatarUrl });
         await database
           .update(users)
           .set({ avatarUrl: updated.avatarUrl, updatedAt: Math.floor(Date.now() / 1000) })
@@ -116,7 +116,7 @@ export default function ProfileScreen() {
       await apiClient.delete('/auth/profile/avatar');
       setAvatarUrl(null);
       if (user) {
-        useAuthStore.setState({ user: { ...user, avatarUrl: null } as any });
+        await useAuthStore.getState().updateUser({ avatarUrl: null });
         await database
           .update(users)
           .set({ avatarUrl: null, updatedAt: Math.floor(Date.now() / 1000) })
@@ -138,13 +138,10 @@ export default function ProfileScreen() {
         phone: profileForm.phone.trim() || null,
       });
       const updated = res.data?.data;
-      useAuthStore.setState({
-        user: {
-          ...user,
-          name: updated?.name ?? profileForm.name.trim(),
-          phone: updated?.phone ?? profileForm.phone.trim(),
-          avatarUrl: updated?.avatarUrl ?? avatarUrl,
-        } as any,
+      await useAuthStore.getState().updateUser({
+        name: updated?.name ?? profileForm.name.trim(),
+        phone: updated?.phone ?? profileForm.phone.trim(),
+        avatarUrl: updated?.avatarUrl ?? avatarUrl,
       });
       await database
         .update(users)
