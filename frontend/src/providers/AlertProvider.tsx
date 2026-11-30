@@ -68,7 +68,7 @@ export const AlertProvider = ({ children }: { children: ReactNode }) => {
           <Dialog.Content>
             <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>{alertData?.message}</Text>
           </Dialog.Content>
-          <Dialog.Actions>
+          <Dialog.Actions style={styles.actions}>
             {alertData?.buttons?.map((btn, index) => (
               <Button
                 key={index}
@@ -77,7 +77,7 @@ export const AlertProvider = ({ children }: { children: ReactNode }) => {
                   btn.onPress?.();
                 }}
                 textColor={btn.style === 'destructive' ? theme.colors.error : theme.colors.primary}
-                style={{ marginLeft: 8 }}
+                style={styles.actionButton}
               >
                 {btn.text}
               </Button>
@@ -90,6 +90,8 @@ export const AlertProvider = ({ children }: { children: ReactNode }) => {
 };
 
 const styles = StyleSheet.create({
-  dialog: { borderRadius: 16 },
-  title: { fontWeight: 'bold' }
+  dialog: { borderRadius: 16, overflow: 'hidden' },
+  title: { fontWeight: 'bold' },
+  actions: { flexWrap: 'wrap', justifyContent: 'flex-end', paddingHorizontal: 12, paddingBottom: 12, gap: 4 },
+  actionButton: { marginLeft: 4 },
 });
