@@ -97,12 +97,10 @@ export default function RootLayout() {
               businessesList = await loadBusinesses(user.id);
             } catch (err) {
               console.warn('[Bootstrap] Cloud pull failed:', err);
-              if (!configState.isReachable) {
-                CustomAlert.alert(
-                  'Connection Error',
-                  configState.lastError || 'Unable to reach Frincy servers. Please check your internet connection and try again.'
-                );
-              }
+              CustomAlert.alert(
+                'Connection Error',
+                'Unable to reach Frincy cloud servers. Please check your internet connection and try again.'
+              );
             }
           }
 
