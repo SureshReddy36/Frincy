@@ -14,6 +14,7 @@ import { apiClient } from '../../src/api/client';
 import { CustomAlert } from '../../src/providers/AlertProvider';
 import { useTranslation } from '../../src/i18n/useTranslation';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
+import { UserAvatar } from '../../src/components/UserAvatar';
 
 export default function ProfileScreen() {
   const theme = useTheme();
@@ -185,19 +186,11 @@ export default function ProfileScreen() {
               <View style={[styles.avatarPlaceholder, { backgroundColor: theme.colors.surfaceVariant }]}>
                 <ActivityIndicator size="large" />
               </View>
-            ) : avatarUrl ? (
-              <Image
-                source={{ uri: avatarUrl }}
-                style={{ width: 100, height: 100, borderRadius: 50 }}
-                contentFit="cover"
-                cachePolicy="none"
-              />
             ) : (
-              <Avatar.Text
+              <UserAvatar
+                uri={avatarUrl}
+                name={user?.name}
                 size={100}
-                label={(user?.name ?? 'U').slice(0, 2).toUpperCase()}
-                style={{ backgroundColor: theme.colors.primary }}
-                color="#000000"
               />
             )}
             <View style={{ position: 'absolute', bottom: -5, right: -5, backgroundColor: theme.colors.surface, borderRadius: 14, padding: 2, elevation: 2 }}>

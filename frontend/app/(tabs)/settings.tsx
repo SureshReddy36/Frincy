@@ -17,6 +17,7 @@ import { Invitation } from '../../src/database/models';
 import { SyncService } from '../../src/sync/sync.service';
 import { useTranslation } from '../../src/i18n/useTranslation';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
+import { UserAvatar } from '../../src/components/UserAvatar';
 
 export default function SettingsScreen() {
   const theme = useTheme();
@@ -268,16 +269,12 @@ export default function SettingsScreen() {
               }
               left={() => (
                 <TouchableOpacity onPress={() => (router as any).push('/settings/profile')}>
-                  {user.avatarUrl ? (
-                    <Avatar.Image size={50} source={{ uri: user.avatarUrl }} style={{ marginLeft: 8 }} />
-                  ) : (
-                    <Avatar.Text
-                      size={50}
-                      label={(user.name ?? 'U').slice(0, 2).toUpperCase()}
-                      style={{ backgroundColor: theme.colors.primary, marginLeft: 8 }}
-                      color="#000000"
-                    />
-                  )}
+                  <UserAvatar
+                    uri={user.avatarUrl}
+                    name={user.name}
+                    size={50}
+                    style={{ marginLeft: 8 }}
+                  />
                 </TouchableOpacity>
               )}
               right={(p) => <List.Icon {...p} icon="chevron-right" />}
