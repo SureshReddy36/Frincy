@@ -27,7 +27,7 @@
             },
             {
               "scheme": "https",
-              "host": "frincy-new.onrender.com",
+              "host": "frincy-cjj2.onrender.com",
               "pathPrefix": "/join"
             }
           ],
@@ -75,9 +75,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "b4ee8b6b-8eaa-4c2a-8e9c-7c475caf9b8f"
+        "projectId": "3acde99b-30fc-4c5d-9f43-091cf8144ff7"
       }
     },
-    "owner": "sureshsekhar27"
+    "owner": "sureshreddy36"
   }
 }
