@@ -18,13 +18,33 @@ export default function SupportSettingsScreen() {
       try {
         Updates = require('expo-updates');
       } catch {
-        throw new Error('Updates not supported in this environment');
+        // Module not available — show "up to date" rather than an error
+        CustomAlert.alert(t('up_to_date'), 'You are running Frincy v1.0.0.');
+        return;
       }
+      // isEnabled is false when OTA updates are not configured (e.g. dev / preview builds)
       if (!Updates?.isEnabled) {
         CustomAlert.alert(t('up_to_date'), 'You are running Frincy v1.0.0.');
         return;
       }
-      const update = await Updates.checkForUpdateAsync();
+      let update: any;
+      try {
+        update = await Updates.checkForUpdateAsync();
+      } catch (checkErr: any) {
+        // checkForUpdateAsync rejects when updates channel is not configured;
+        // treat gracefully instead of surfacing a scary error.
+        const msg: string = checkErr?.message ?? '';
+        if (
+          msg.includes('not supported') ||
+          msg.includes('not enabled') ||
+          msg.includes('not configured') ||
+          msg.includes('rejected')
+        ) {
+          CustomAlert.alert(t('up_to_date'), 'You are running Frincy v1.0.0.');
+          return;
+        }
+        throw checkErr;
+      }
       if (update.isAvailable) {
         CustomAlert.alert(t('update_available'), t('update_available_msg'), [
           { text: t('cancel'), style: 'cancel' },

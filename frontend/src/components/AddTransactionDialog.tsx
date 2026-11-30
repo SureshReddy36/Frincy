@@ -151,7 +151,8 @@ export const AddTransactionDialog = ({
 
           {/* Full-height container so KAV calculates against full screen height */}
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'android' ? 24 : 0}
             style={styles.kavContainer}
             pointerEvents="box-none"
           >
