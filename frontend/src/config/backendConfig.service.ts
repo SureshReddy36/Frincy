@@ -24,8 +24,8 @@ const REMOTE_CONFIG_URL =
   process.env.EXPO_PUBLIC_REMOTE_CONFIG_URL ||
   'https://raw.githubusercontent.com/SureshReddy36/Frincy/main/backend-config.json';
 
-const GITHUB_TIMEOUT_MS = 5000;
-const HEALTH_TIMEOUT_MS = 6000;
+const GITHUB_TIMEOUT_MS = 8000;
+const HEALTH_TIMEOUT_MS = 25000; // Allow Render free-tier cold starts (15-25s) to wake up
 const FOREGROUND_COOLDOWN_MS = 30_000;
 const FALLBACK_COOLDOWN_MS = 15_000;
 
@@ -197,7 +197,7 @@ class BackendConfigManager {
   }
 
   async initialize(): Promise<BackendConfigState> {
-    if (this.state.isInitialized) return this.getState();
+    if (this.state.isInitialized && this.state.isReachable) return this.getState();
     return this.refresh({ reason: 'startup', force: true });
   }
 
@@ -225,11 +225,19 @@ class BackendConfigManager {
       try {
         const cached = await this.readCache();
         const envOrigin = getEnvFallbackOrigin();
+        const checkedOrigins = new Map<string, boolean>();
+
+        const checkOnce = async (origin: string): Promise<boolean> => {
+          if (checkedOrigins.has(origin)) return checkedOrigins.get(origin)!;
+          const ok = await this.checkHealth(origin);
+          checkedOrigins.set(origin, ok);
+          return ok;
+        };
 
         // 1. Try GitHub remote configuration
         const remote = await this.fetchRemoteConfig();
         if (remote) {
-          const remoteHealthy = await this.checkHealth(remote.apiBaseUrl);
+          const remoteHealthy = await checkOnce(remote.apiBaseUrl);
           if (remoteHealthy) {
             await this.writeCache({
               apiBaseUrl: remote.apiBaseUrl,
@@ -244,7 +252,7 @@ class BackendConfigManager {
 
         // 2. Fallback to last validated cached configuration
         if (cached) {
-          const cacheHealthy = await this.checkHealth(cached.apiBaseUrl);
+          const cacheHealthy = await checkOnce(cached.apiBaseUrl);
           if (cacheHealthy) {
             this.applyActiveOrigin(cached.apiBaseUrl, 'cache', cached.configVersion, true, null);
             return this.getState();
@@ -254,7 +262,7 @@ class BackendConfigManager {
 
         // 3. Fallback to .env backend URL
         if (envOrigin) {
-          const envHealthy = await this.checkHealth(envOrigin);
+          const envHealthy = await checkOnce(envOrigin);
           if (envHealthy) {
             this.applyActiveOrigin(envOrigin, 'env', 0, true, null);
             return this.getState();

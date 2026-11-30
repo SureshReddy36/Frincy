@@ -91,18 +91,17 @@ export default function RootLayout() {
 
           // If still no businesses locally, force a full sync pull from server
           if (businessesList.length === 0) {
-            if (!configState.isReachable) {
-              CustomAlert.alert(
-                'Connection Error',
-                configState.lastError || 'Unable to reach Frincy servers. Please check your internet connection and try again.'
-              );
-            } else {
-              try {
-                const { SyncService } = await import('../src/sync/sync.service');
-                await SyncService.runSync({ forceFullSync: true });
-                businessesList = await loadBusinesses(user.id);
-              } catch (err) {
-                console.warn('[Bootstrap] Cloud pull failed:', err);
+            try {
+              const { SyncService } = await import('../src/sync/sync.service');
+              await SyncService.runSync({ forceFullSync: true });
+              businessesList = await loadBusinesses(user.id);
+            } catch (err) {
+              console.warn('[Bootstrap] Cloud pull failed:', err);
+              if (!configState.isReachable) {
+                CustomAlert.alert(
+                  'Connection Error',
+                  configState.lastError || 'Unable to reach Frincy servers. Please check your internet connection and try again.'
+                );
               }
             }
           }
