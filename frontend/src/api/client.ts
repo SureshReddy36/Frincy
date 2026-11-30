@@ -1,21 +1,24 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
-import Constants from 'expo-constants';
-
-// Auto-detect dev machine IP when running on physical device via Expo
-const devHost = Constants.expoConfig?.hostUri?.split(':')[0] || '192.168.31.102';
-const rawApiUrl = (process.env.EXPO_PUBLIC_API_URL || `http://${devHost}:3000/api/v1`).replace(/\/+$/, '');
-const API_URL = rawApiUrl.endsWith('/api/v1') ? rawApiUrl : `${rawApiUrl}/api/v1`;
+import { backendConfigService, onBackendUrlChanged } from '../config/backendConfig.service';
 
 export const apiClient = axios.create({
-  baseURL: API_URL,
+  baseURL: backendConfigService.getApiBaseUrl(),
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
+onBackendUrlChanged((newOrigin) => {
+  apiClient.defaults.baseURL = `${newOrigin}/api/v1`;
+});
+
 apiClient.interceptors.request.use(
   (config) => {
+    const activeBaseUrl = backendConfigService.getApiBaseUrl();
+    config.baseURL = activeBaseUrl;
+    apiClient.defaults.baseURL = activeBaseUrl;
+
     const { accessToken } = useAuthStore.getState();
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`;
@@ -47,6 +50,19 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
     const url = originalRequest?.url || '';
+
+    // Automatic fallback if backend is unreachable or returning 502+ gateway errors
+    const isNetworkOrGatewayError =
+      !error.response || error.code === 'ECONNABORTED' || error.response.status >= 502;
+    if (isNetworkOrGatewayError && originalRequest && !originalRequest._fallbackRetried) {
+      originalRequest._fallbackRetried = true;
+      const beforeOrigin = backendConfigService.getActiveOrigin();
+      const updated = await backendConfigService.refresh({ reason: 'connection_error' });
+      if (updated.activeOrigin !== beforeOrigin && updated.isReachable) {
+        originalRequest.baseURL = backendConfigService.getApiBaseUrl();
+        return apiClient(originalRequest);
+      }
+    }
 
     // Never attempt token refresh or automatic logout on public auth endpoints
     if (
@@ -83,7 +99,7 @@ apiClient.interceptors.response.use(
       }
 
       try {
-        const refreshResponse = await axios.post(`${API_URL}/auth/refresh`, {
+        const refreshResponse = await axios.post(`${backendConfigService.getApiBaseUrl()}/auth/refresh`, {
           refreshToken,
         });
 

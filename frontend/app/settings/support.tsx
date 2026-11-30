@@ -20,6 +20,10 @@ export default function SupportSettingsScreen() {
       } catch {
         throw new Error('Updates not supported in this environment');
       }
+      if (!Updates?.isEnabled) {
+        CustomAlert.alert(t('up_to_date'), 'You are running Frincy v1.0.0.');
+        return;
+      }
       const update = await Updates.checkForUpdateAsync();
       if (update.isAvailable) {
         CustomAlert.alert(t('update_available'), t('update_available_msg'), [

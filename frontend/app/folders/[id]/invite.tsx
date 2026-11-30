@@ -7,7 +7,7 @@ import { folderInviteService } from '../../../src/services/folderInvite.service'
 import { useBusinessStore } from '../../../src/store/businessStore';
 import * as Clipboard from 'expo-clipboard';
 import { CustomAlert } from '../../../src/providers/AlertProvider';
-import Constants from 'expo-constants';
+import { backendConfigService } from '../../../src/config/backendConfig.service';
 import { onAccessRequestChanged } from '../../../src/sync/socket.client';
 
 export default function FolderInviteScreen() {
@@ -109,11 +109,7 @@ export default function FolderInviteScreen() {
     }
   };
 
-  const devHost = Constants.expoConfig?.hostUri?.split(':')[0] || '192.168.31.102';
-  const defaultBase = `http://${devHost}:3000`;
-  const baseUrl = process.env.EXPO_PUBLIC_API_URL
-    ? process.env.EXPO_PUBLIC_API_URL.replace(/\/api\/v1\/?$/, '')
-    : defaultBase;
+  const baseUrl = backendConfigService.getActiveOrigin();
   const webInviteLink = `${baseUrl}/join?token=${token}`;
 
   const copyToClipboard = async (text: string) => {

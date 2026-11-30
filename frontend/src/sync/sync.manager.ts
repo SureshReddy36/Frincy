@@ -5,6 +5,7 @@ import { SyncService } from './sync.service';
 import { socketClient } from './socket.client';
 import { useSyncStore } from '../store/syncStore';
 import { useAuthStore } from '../store/authStore';
+import { backendConfigService } from '../config/backendConfig.service';
 
 const FALLBACK_SYNC_INTERVAL_MS = 60 * 1000; // Fallback only when Socket.IO is disconnected
 
@@ -85,26 +86,35 @@ export function useSyncManager() {
       return;
     }
 
-    // Connect Socket.IO for real-time change notifications
-    socketClient.connect();
+    // Initialize remote backend config before connecting Socket.IO & running initial sync
+    let cancelled = false;
+    (async () => {
+      await backendConfigService.initialize();
+      if (cancelled) return;
 
-    // Initial sync on login / session restore
-    NetInfo.fetch().then((state) => {
+      // Connect Socket.IO for real-time change notifications
+      socketClient.connect();
+
+      // Initial sync on login / session restore
+      const state = await NetInfo.fetch();
+      if (cancelled) return;
       const online = !!(state.isConnected && state.isInternetReachable);
       useSyncStore.getState().setOnline(online);
       if (online) {
         syncWithRetry();
       }
-    });
+    })();
 
     // Re-sync & reconnect Socket.IO when internet comes back
-    const stopNetwork = startNetworkMonitor(() => {
+    const stopNetwork = startNetworkMonitor(async () => {
+      await backendConfigService.refresh({ reason: 'foreground' });
       socketClient.connect();
       syncWithRetry();
     });
 
     // Re-sync & ensure Socket.IO connected when app returns to foreground
-    const stopAppState = startAppStateMonitor(() => {
+    const stopAppState = startAppStateMonitor(async () => {
+      await backendConfigService.refresh({ reason: 'foreground' });
       socketClient.connect();
       syncWithRetry();
     });
@@ -118,6 +128,7 @@ export function useSyncManager() {
     }, FALLBACK_SYNC_INTERVAL_MS);
 
     return () => {
+      cancelled = true;
       stopNetwork();
       stopAppState();
       socketClient.disconnect();

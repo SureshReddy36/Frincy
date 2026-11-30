@@ -19,6 +19,8 @@ import { AlertProvider } from '../src/providers/AlertProvider';
 import { useBusinessStore } from '../src/store/businessStore';
 
 import { useSyncManager } from '../src/sync/sync.manager';
+import { backendConfigService } from '../src/config/backendConfig.service';
+import { CustomAlert } from '../src/providers/AlertProvider';
 import { useRouter, useSegments, useRootNavigationState } from 'expo-router';
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
@@ -47,6 +49,7 @@ export default function RootLayout() {
   const hasRedirectedToLogin = React.useRef(false);
 
   useEffect(() => {
+    backendConfigService.initialize().catch(() => {});
     restoreSession();
   }, []);
 
@@ -77,21 +80,30 @@ export default function RootLayout() {
         // Allow redirect to login again after future logout
         hasRedirectedToLogin.current = false;
 
-        // Bootstrap Flow — run once per login session
+        // Bootstrap Flow — initialize remote backend config first, then run once per login session
         const bootstrap = async () => {
           if (isBootstrapped.current) return;
           isBootstrapped.current = true;
+
+          const configState = await backendConfigService.initialize();
 
           let businessesList = await loadBusinesses(user.id);
 
           // If still no businesses locally, force a full sync pull from server
           if (businessesList.length === 0) {
-            try {
-              const { SyncService } = await import('../src/sync/sync.service');
-              await SyncService.runSync({ forceFullSync: true });
-              businessesList = await loadBusinesses(user.id);
-            } catch (err) {
-              console.warn('[Bootstrap] Cloud pull failed:', err);
+            if (!configState.isReachable) {
+              CustomAlert.alert(
+                'Connection Error',
+                configState.lastError || 'Unable to reach Frincy servers. Please check your internet connection and try again.'
+              );
+            } else {
+              try {
+                const { SyncService } = await import('../src/sync/sync.service');
+                await SyncService.runSync({ forceFullSync: true });
+                businessesList = await loadBusinesses(user.id);
+              } catch (err) {
+                console.warn('[Bootstrap] Cloud pull failed:', err);
+              }
             }
           }
 

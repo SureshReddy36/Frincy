@@ -123,6 +123,10 @@ export default function SettingsScreen() {
     try {
       let Updates: any;
       try { Updates = require('expo-updates'); } catch (e) { throw new Error('Updates not supported in this environment'); }
+      if (!Updates?.isEnabled) {
+        CustomAlert.alert('Up to Date', 'You are running Frincy v1.0.0.');
+        return;
+      }
       const update = await Updates.checkForUpdateAsync();
       if (update.isAvailable) {
         CustomAlert.alert(

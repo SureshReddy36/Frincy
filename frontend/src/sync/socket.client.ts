@@ -1,10 +1,6 @@
 import { io, Socket } from 'socket.io-client';
-import Constants from 'expo-constants';
 import { useAuthStore } from '../store/authStore';
-
-const devHost = Constants.expoConfig?.hostUri?.split(':')[0] || '192.168.31.102';
-const API_URL = process.env.EXPO_PUBLIC_API_URL || `http://${devHost}:3000/api/v1`;
-const SOCKET_URL = API_URL.replace(/\/api\/v1\/?$/, '');
+import { backendConfigService, onBackendUrlChanged } from '../config/backendConfig.service';
 
 // Lightweight local pub/sub so screens refresh immediately when Socket.IO triggers a pull
 type Listener = () => void;
@@ -45,22 +41,39 @@ export function emitAccessRequestChanged(event?: { eventType?: string; data?: an
 
 class SocketClientManager {
   private socket: Socket | null = null;
+  private activeUrl: string | null = null;
   private seenEvents = new Set<string>();
   private connected = false;
+
+  constructor() {
+    onBackendUrlChanged((newOrigin) => {
+      if (this.socket && this.activeUrl !== newOrigin) {
+        this.disconnect();
+        this.connect();
+      }
+    });
+  }
 
   connect(): void {
     const { accessToken, user } = useAuthStore.getState();
     if (!accessToken || !user) return;
 
+    const targetUrl = backendConfigService.getActiveOrigin();
+
     if (this.socket) {
-      if (!this.socket.connected) {
-        this.socket.auth = { token: accessToken };
-        this.socket.connect();
+      if (this.activeUrl !== targetUrl) {
+        this.disconnect();
+      } else {
+        if (!this.socket.connected) {
+          this.socket.auth = { token: accessToken };
+          this.socket.connect();
+        }
+        return;
       }
-      return;
     }
 
-    this.socket = io(SOCKET_URL, {
+    this.activeUrl = targetUrl;
+    this.socket = io(targetUrl, {
       auth: { token: accessToken },
       transports: ['websocket', 'polling'],
       reconnection: true,
